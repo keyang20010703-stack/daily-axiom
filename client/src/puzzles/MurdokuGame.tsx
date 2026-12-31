@@ -93,7 +93,7 @@ export const MurdokuGame: React.FC<Props> = ({
     if (finished) return;
     const obj = objectAt(r, c);
     if (obj?.blocking) {
-      setFeedback(`${obj.name} occupies ${colLetters[c]}${r + 1} — guests cannot stand on furniture!`);
+      setFeedback(`${obj.name} occupies ${colLetters[c]}${r + 1} — guests cannot stand here (only Chairs & Sofas can be sat on!).`);
       return;
     }
 
@@ -254,9 +254,61 @@ export const MurdokuGame: React.FC<Props> = ({
 
   const tagStyle = (tag: string): React.CSSProperties => {
     if (tag === 'MATH') return { background: 'var(--tint-plum-bg)', color: 'var(--tint-plum-fg)', borderColor: 'var(--tint-plum-border)' };
+    if (tag === 'SEAT') return { background: 'var(--tint-emerald-bg)', color: 'var(--tint-emerald-fg)', borderColor: 'var(--tint-emerald-border)' };
     if (tag === 'ROOM') return { background: 'var(--tint-amber-bg)', color: 'var(--tint-amber-fg)', borderColor: 'var(--tint-amber-border)' };
     if (tag === 'SPATIAL') return { background: 'var(--tint-teal-bg)', color: 'var(--tint-teal-fg)', borderColor: 'var(--tint-teal-border)' };
     return { background: 'var(--tint-neutral-bg)', color: 'var(--tint-neutral-fg)', borderColor: 'var(--tint-neutral-border)' };
+  };
+
+  // Compute live furniture legend summary (Sittable vs Blocking) for today's floor plan!
+  const furnitureSummary = (() => {
+    const map = new Map<string, { icon: string; name: string; count: number; blocking: boolean; sittable: boolean }>();
+    for (const o of objects) {
+      if (o.isArtifact) continue;
+      const existing = map.get(o.icon);
+      if (existing) existing.count++;
+      else map.set(o.icon, { icon: o.icon, name: o.name, count: 1, blocking: o.blocking, sittable: Boolean(o.sittable) });
+    }
+    const list = Array.from(map.values());
+    return {
+      seats: list.filter((x) => x.sittable || !x.blocking),
+      blockers: list.filter((x) => x.blocking),
+    };
+  })();
+
+  const isObjectSpotlighted = (obj: { name: string; icon: string; sittable?: boolean; blocking: boolean } | null, roomName: string, coords: string) => {
+    if (!obj || !focusClue) return false;
+    const lower = focusClue.toLowerCase();
+    // Match multi-instance category clues (Chair/Chairs, Sofa/Sofas, Bookcase/Bookcases, Vase/Vases, Table/Tables, seated)
+    const nameLower = obj.name.toLowerCase();
+    if (
+      (obj.sittable || obj.icon === 'chair' || obj.icon === 'sofa') &&
+      (/\bseated\b/.test(lower) || /\bchair(s)?\b/.test(lower) && obj.icon === 'chair' || /\bsofa(s)?\b/.test(lower) && obj.icon === 'sofa')
+    ) {
+      if (/\bchair(s)?\b/.test(lower) && !/\bsofa(s)?\b/.test(lower) && !/\bseated\b/.test(lower)) {
+        return obj.icon === 'chair';
+      }
+      if (/\bsofa(s)?\b/.test(lower) && !/\bchair(s)?\b/.test(lower) && !/\bseated\b/.test(lower)) {
+        return obj.icon === 'sofa';
+      }
+      if (/\bseated\b/.test(lower) && /\bchair(s)?\b/.test(lower) && !/\bsofa(s)?\b/.test(lower)) {
+        return obj.icon === 'chair';
+      }
+      if (/\bseated\b/.test(lower) && /\bsofa(s)?\b/.test(lower) && !/\bchair(s)?\b/.test(lower)) {
+        return obj.icon === 'sofa';
+      }
+      return Boolean(obj.sittable || obj.icon === 'chair' || obj.icon === 'sofa');
+    }
+    if (['bookcase', 'vase', 'table'].includes(nameLower)) {
+      const re = new RegExp(`\\b${nameLower}s?\\b`, 'i');
+      if (re.test(focusClue)) return true;
+    }
+    // Legacy single-object fallback for archived puzzles
+    return (
+      focusClue.includes('the ' + obj.name) &&
+      (!focusClue.includes(obj.name + ' in the ') || focusClue.includes(obj.name + ' in the ' + roomName)) &&
+      (!/\([A-F]\d\)/.test(focusClue) || focusClue.includes('(' + coords + ')'))
+    );
   };
 
   return (
@@ -386,7 +438,7 @@ export const MurdokuGame: React.FC<Props> = ({
                 borderRadius: 9,
                 background: 'var(--murdoku-strip-bg)',
                 border: '1px solid var(--murdoku-strip-border)',
-                marginBottom: 12,
+                marginBottom: 8,
                 fontSize: 11.5,
                 fontWeight: 700,
                 color: 'var(--murdoku-strip-fg)',
@@ -401,6 +453,70 @@ export const MurdokuGame: React.FC<Props> = ({
                 Columns: {colLetters.map((L, i) => `${L}=${i + 1}`).join(', ')}
               </span>
             </div>
+
+            {/* Clean Furniture Legend: Sittable Seats vs Blocking Decor */}
+            {(furnitureSummary.seats.length > 0 || furnitureSummary.blockers.length > 0) && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '6px 10px',
+                  borderRadius: 9,
+                  background: 'var(--paper-alt)',
+                  border: '1px solid var(--border)',
+                  marginBottom: 12,
+                  fontSize: 11,
+                }}
+              >
+                {furnitureSummary.seats.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontWeight: 800,
+                        color: 'var(--tint-emerald-fg)',
+                        background: 'var(--tint-emerald-bg)',
+                        border: '1px solid var(--tint-emerald-border)',
+                        padding: '1px 7px',
+                        borderRadius: 99,
+                        fontSize: 10,
+                      }}
+                    >
+                      CAN SIT
+                    </span>
+                    {furnitureSummary.seats.map((it) => (
+                      <span key={it.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 700, color: 'var(--ink-soft)' }}>
+                        <ManorObjectArt icon={it.icon} size={18} /> {it.name} ×{it.count}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {furnitureSummary.blockers.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontWeight: 800,
+                        color: 'var(--tint-neutral-fg)',
+                        background: 'var(--tint-neutral-bg)',
+                        border: '1px solid var(--tint-neutral-border)',
+                        padding: '1px 7px',
+                        borderRadius: 99,
+                        fontSize: 10,
+                      }}
+                    >
+                      BLOCKED
+                    </span>
+                    {furnitureSummary.blockers.map((it) => (
+                      <span key={it.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 700, color: 'var(--ink-soft)' }}>
+                        <ManorObjectArt icon={it.icon} size={18} /> {it.name} ×{it.count}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* RICH ILLUSTRATED VICTORIAN FLOOR PLAN */}
             <div style={{ overflowX: 'auto', textAlign: 'center', padding: '4px 0' }}>
@@ -451,10 +567,8 @@ export const MurdokuGame: React.FC<Props> = ({
 
                         const guest = suspectAt(r, c);
                         const obj = objectAt(r, c);
-                        const coords=colLetters[c]+(r+1);
-                        const spotlight=obj && focusClue.includes('the '+obj.name) &&
-                          (!focusClue.includes(obj.name+' in the ') || focusClue.includes(obj.name+' in the '+room.name)) &&
-                          (!/\([A-F]\d\)/.test(focusClue)||focusClue.includes('('+coords+')'));
+                        const coords = colLetters[c] + (r + 1);
+                        const spotlight = isObjectSpotlighted(obj, room.name, coords);
                         const isElim = eliminated.has(`${r},${c}`);
                         const isWrongOrConflict =
                           guest && (wrongSuspectIds.has(guest.id) || conflictSuspectIds.has(guest.id));
@@ -478,8 +592,12 @@ export const MurdokuGame: React.FC<Props> = ({
                             onContextMenu={(e) => handleRightClick(e, r, c)}
                             title={
                               obj
-                                ? `${obj.name} (${obj.blocking ? 'Furniture — cannot stand here' : 'Rug — guests may stand here'})`
-                                : `${room.name} (${colLetters[c]}${r + 1})`
+                                ? obj.blocking
+                                  ? `${obj.name} (${coords}) — blocked, cannot stand here`
+                                  : obj.sittable || obj.icon === 'chair' || obj.icon === 'sofa'
+                                    ? `${obj.name} (${coords}) — guests can sit here`
+                                    : `${obj.name} (${coords}) — guests may stand here`
+                                : `${room.name} (${coords})`
                             }
                             style={{
                               width: cellPx,
@@ -488,7 +606,8 @@ export const MurdokuGame: React.FC<Props> = ({
                               padding: 2,
                               cursor: obj?.blocking ? 'not-allowed' : 'pointer',
                               ...floorStyle,
-                              outline:spotlight?'4px solid #b85511':undefined,outlineOffset:-5,
+                              outline: spotlight ? '4px solid #b85511' : undefined,
+                              outlineOffset: -5,
                               backgroundColor: isWrongOrConflict ? '#fae2e4' : floorStyle.backgroundColor,
                               borderTop: topWall ? '3px solid #2b231d' : '1px dashed rgba(43,35,29,0.18)',
                               borderLeft: leftWall ? '3px solid #2b231d' : '1px dashed rgba(43,35,29,0.18)',
@@ -523,10 +642,43 @@ export const MurdokuGame: React.FC<Props> = ({
                               </span>
                             )}
 
-                            {/* Persian Rug renders beneath guests */}
+                            {/* Sittable Seating (Chairs & Sofas) or Walkable Rug renders beneath seated guests */}
                             {obj && !obj.blocking && (
-                              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', opacity: guest ? 0.55 : 0.95 }}>
-                                <ManorObjectArt icon={obj.icon} size={cellPx * 0.72} />
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  marginTop: isRoomTitleCell && !guest ? 10 : guest ? 6 : 0,
+                                  pointerEvents: 'none',
+                                  opacity: guest ? 0.86 : isElim ? 0.36 : 0.98,
+                                  zIndex: 1,
+                                }}
+                              >
+                                <ManorObjectArt
+                                  icon={obj.icon}
+                                  size={guest ? cellPx * 0.78 : cellPx * 0.54}
+                                />
+                                {!guest && (obj.sittable || obj.icon === 'chair' || obj.icon === 'sofa') && (
+                                  <span
+                                    style={{
+                                      fontSize: 8.5,
+                                      fontWeight: 800,
+                                      color: '#136145',
+                                      background: 'rgba(229, 245, 238, 0.94)',
+                                      border: '1px solid rgba(30, 127, 92, 0.35)',
+                                      padding: '0px 5px',
+                                      borderRadius: 4,
+                                      marginTop: -2,
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {shortTileLabel(obj)}
+                                  </span>
+                                )}
                               </div>
                             )}
 
@@ -570,7 +722,7 @@ export const MurdokuGame: React.FC<Props> = ({
                                   display: 'flex',
                                   flexDirection: 'column',
                                   alignItems: 'center',
-                                  marginTop: isRoomTitleCell ? 8 : 0,
+                                  marginTop: isRoomTitleCell ? 8 : obj && !obj.blocking ? -4 : 0,
                                 }}
                               >
                                 <div
@@ -582,7 +734,10 @@ export const MurdokuGame: React.FC<Props> = ({
                                     lineHeight: 0,
                                   }}
                                 >
-                                  <SuspectPortrait suspectId={guest.id} size={cellPx * 0.62} />
+                                  <SuspectPortrait
+                                    suspectId={guest.id}
+                                    size={obj && !obj.blocking ? cellPx * 0.54 : cellPx * 0.62}
+                                  />
                                 </div>
                                 <span
                                   style={{

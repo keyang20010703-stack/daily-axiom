@@ -1165,21 +1165,26 @@ const ALL_SUSPECTS = [
 ];
 
 const ALL_ROOMS = [
-  { id: 'library', name: 'Library', bg: '#F4ECE0', floor: 'wood', landmark: 'Bookshelf', icon: 'bookshelf' },
-  { id: 'conservatory', name: 'Conservatory', bg: '#E5F2EA', floor: 'botanical', landmark: 'Fountain', icon: 'fountain' },
-  { id: 'observatory', name: 'Observatory', bg: '#E5EEF7', floor: 'starlight', landmark: 'Telescope', icon: 'telescope' },
-  { id: 'study', name: 'Study', bg: '#F6E8E8', floor: 'parquet', landmark: 'Fireplace', icon: 'fireplace' },
-  { id: 'gallery', name: 'Gallery', bg: '#EFEAF6', floor: 'marble', landmark: 'Globe', icon: 'globe' },
-  { id: 'clockroom', name: 'Clockroom', bg: '#F7F0DB', floor: 'brass', landmark: 'Clock', icon: 'clock' },
+  { id: 'library', name: 'Library', bg: '#F4ECE0', floor: 'wood', landmark: 'Bookcase', icon: 'bookshelf', preferred: ['bookshelf', 'chair'] },
+  { id: 'conservatory', name: 'Conservatory', bg: '#E5F2EA', floor: 'botanical', landmark: 'Vase', icon: 'vase', preferred: ['vase', 'sofa'] },
+  { id: 'observatory', name: 'Observatory', bg: '#E5EEF7', floor: 'starlight', landmark: 'Table', icon: 'table', preferred: ['table', 'chair'] },
+  { id: 'study', name: 'Study', bg: '#F6E8E8', floor: 'parquet', landmark: 'Bookcase', icon: 'bookshelf', preferred: ['bookshelf', 'chair'] },
+  { id: 'gallery', name: 'Gallery', bg: '#EFEAF6', floor: 'marble', landmark: 'Vase', icon: 'vase', preferred: ['vase', 'sofa'] },
+  { id: 'clockroom', name: 'Clockroom', bg: '#F7F0DB', floor: 'brass', landmark: 'Table', icon: 'table', preferred: ['table', 'chair'] },
 ];
 
-const EXTRA_DECOR = [
-  { icon: 'cat', name: 'Cat', blocking: true },
-  { icon: 'plant', name: 'Fern', blocking: true },
-  { icon: 'armchair', name: 'Armchair', blocking: true },
-  { icon: 'table', name: 'Table', blocking: true },
-  { icon: 'lamp', name: 'Lamp', blocking: true },
-  { icon: 'rug', name: 'Rug', blocking: false },
+// Clean, cohesive, repeatable manor furniture (zero one-off clutter!)
+// Seating items CAN hold seated guests (blocking: false, sittable: true)
+const SEATING_TYPES = [
+  { icon: 'chair', name: 'Chair', plural: 'Chairs', blocking: false, sittable: true },
+  { icon: 'sofa', name: 'Sofa', plural: 'Sofas', blocking: false, sittable: true },
+];
+
+// Blocking decor items CANNOT hold guests — always placed in multiples (2–4 each), often clustered in the same room!
+const BLOCKING_TYPES = [
+  { icon: 'bookshelf', name: 'Bookcase', plural: 'Bookcases', blocking: true, sittable: false },
+  { icon: 'vase', name: 'Vase', plural: 'Vases', blocking: true, sittable: false },
+  { icon: 'table', name: 'Table', plural: 'Tables', blocking: true, sittable: false },
 ];
 
 export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverride = null) {
@@ -1234,60 +1239,116 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
   }
 
   // The artefact room can cut a corner off from every other flood-fill seed.
-  for (const row of roomGrid) for (let col=0; col<n; col++) {
-    if (row[col] === -1) row[col] = 0;
+  for (const row of roomGrid) {
+    for (let col = 0; col < n; col++) {
+      if (row[col] === -1) row[col] = 0;
+    }
   }
 
-  // Place rich illustrated Manor Furniture & Objects ONLY on non-suspect cells
-  // Blocking furniture tiles cannot hold standing guests (authentic Murdoku mechanic!)
+  // ==================== CLEAN MULTI-INSTANCE FURNITURE PLACEMENT ====================
+  // 1) Artifact Pedestal in Room 0 (blocking, not on Culprit)
+  // 2) Sittable Chairs & Sofas — placed on SOME guest cells (occupied seats) AND decoy empty cells!
+  // 3) Blocking Bookcases, Vases, Tables — NEVER on guests, clustered in rooms, EVERY placed type appears >= 2 times!
   const objects = [];
   const occupiedObjSet = new Set();
 
-  const tryAddObject = (r, c, roomId, icon, name, blocking, isArtifact = false) => {
+  const tryAddObject = (r, c, icon, name, blocking, sittable = false, isArtifact = false) => {
     const key = `${r},${c}`;
-    if (isSuspectCell(r, c) || occupiedObjSet.has(key)) return false;
+    if (occupiedObjSet.has(key)) return false;
+    if (blocking && isSuspectCell(r, c)) return false;
     occupiedObjSet.add(key);
-    objects.push({ id: `obj-${objects.length + 1}`, roomId, icon, name, row: r, col: c, blocking, isArtifact });
+    objects.push({
+      id: `obj-${objects.length + 1}`,
+      roomId: roomGrid[r][c],
+      icon,
+      name,
+      row: r,
+      col: c,
+      blocking,
+      sittable,
+      isArtifact,
+    });
     return true;
   };
 
-  // 1. Place Missing Artifact in Room 0 + 1 signature room furniture item in each other room
-  for (let rid = 0; rid < n; rid++) {
-    const rm = rooms[rid];
-    const emptyInRoom = [];
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (roomGrid[r][c] === rid && !isSuspectCell(r, c)) emptyInRoom.push([r, c]);
-      }
-    }
-    if (emptyInRoom.length > 0) {
-      const [or, oc] = pick(rng, emptyInRoom);
-      tryAddObject(
-        or,
-        oc,
-        rid,
-        rid === 0 ? 'artifact' : rm.icon,
-        rid === 0 ? baseCase.artifact : rm.landmark,
-        true,
-        rid === 0
-      );
-    }
-  }
-
-  // 2. Scatter extra cozy decor (Sleeping Cat, Potted Fern, Velvet Armchair, Persian Rug, etc.)
-  // while keeping at least 2 open walkable tiles in every row & column!
-  const targetExtra = yearLevel === 7 ? 3 : yearLevel === 8 ? 5 : 7;
-  const decorPool = shuffleWith(rng, [...EXTRA_DECOR, ...EXTRA_DECOR]);
-  const allEmpty = [];
+  // 1. Place Missing Artifact Pedestal inside Room 0 (on an empty tile next to the Culprit)
+  const emptyInRoom0 = [];
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (!isSuspectCell(r, c) && !occupiedObjSet.has(`${r},${c}`)) {
-        allEmpty.push([r, c]);
-      }
+      if (roomGrid[r][c] === 0 && !isSuspectCell(r, c)) emptyInRoom0.push([r, c]);
+    }
+  }
+  if (emptyInRoom0.length > 0) {
+    const [ar, ac] = pick(rng, emptyInRoom0);
+    tryAddObject(ar, ac, 'artifact', baseCase.artifact, true, false, true);
+  }
+
+  // 2. Place Sittable Seating (Chairs & Sofas) — both under seated suspects AND as empty decoy seats!
+  const chairTarget = yearLevel === 7 ? 3 : yearLevel === 8 ? 4 : 5;
+  const sofaTarget = yearLevel === 7 ? 2 : yearLevel === 8 ? 2 : 3;
+  const seatedChairSuspects = yearLevel === 9 ? 2 : 1;
+  const seatedSofaSuspects = 1;
+
+  // Pick which suspects sit on Chairs / Sofas (keep remaining suspects standing on bare floor!)
+  const suspectOrder = shuffleWith(rng, Array.from({ length: n }, (_, i) => i));
+  let chairsPlaced = 0;
+  let sofasPlaced = 0;
+
+  for (let k = 0; k < seatedChairSuspects && k < suspectOrder.length; k++) {
+    const idx = suspectOrder[k];
+    if (tryAddObject(trueRows[idx], trueCols[idx], 'chair', 'Chair', false, true, false)) {
+      chairsPlaced++;
+    }
+  }
+  for (let k = seatedChairSuspects; k < seatedChairSuspects + seatedSofaSuspects && k < suspectOrder.length; k++) {
+    const idx = suspectOrder[k];
+    if (tryAddObject(trueRows[idx], trueCols[idx], 'sofa', 'Sofa', false, true, false)) {
+      sofasPlaced++;
     }
   }
 
-  const openInRow = (r) => {
+  // Fill remaining decoy empty Chairs & Sofas on open non-suspect cells (allowing clustering in rooms!)
+  const emptyNonSuspectCells = () => {
+    const cells = [];
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (!isSuspectCell(r, c) && !occupiedObjSet.has(`${r},${c}`)) {
+          cells.push([r, c]);
+        }
+      }
+    }
+    return shuffleWith(rng, cells);
+  };
+
+  // Prefer placing decoy seats across different rooms first so seating clues don't trivially reveal a single room
+  const pickDecoySeatCell = (icon) => {
+    const avail = emptyNonSuspectCells();
+    if (avail.length === 0) return null;
+    const existingRooms = new Set(objects.filter((o) => o.icon === icon).map((o) => o.roomId));
+    const diffRoom = avail.filter(([r, c]) => !existingRooms.has(roomGrid[r][c]));
+    // First decoy goes in a different room; subsequent decoys can cluster in the same room!
+    if (diffRoom.length > 0 && existingRooms.size < 2) {
+      return diffRoom[0];
+    }
+    return avail[0];
+  };
+
+  while (chairsPlaced < chairTarget) {
+    const cell = pickDecoySeatCell('chair');
+    if (!cell) break;
+    tryAddObject(cell[0], cell[1], 'chair', 'Chair', false, true, false);
+    chairsPlaced++;
+  }
+  while (sofasPlaced < sofaTarget) {
+    const cell = pickDecoySeatCell('sofa');
+    if (!cell) break;
+    tryAddObject(cell[0], cell[1], 'sofa', 'Sofa', false, true, false);
+    sofasPlaced++;
+  }
+
+  // 3. Place Blocking Multi-Instance Decor (Bookcases, Vases, Tables) — clustered inside rooms!
+  // Always keep >= 2 usable (non-blocking) cells in every row & every column!
+  const usableInRow = (r) => {
     let cnt = 0;
     for (let c = 0; c < n; c++) {
       const obj = objects.find((o) => o.row === r && o.col === c && o.blocking);
@@ -1295,7 +1356,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     }
     return cnt;
   };
-  const openInCol = (c) => {
+  const usableInCol = (c) => {
     let cnt = 0;
     for (let r = 0; r < n; r++) {
       const obj = objects.find((o) => o.row === r && o.col === c && o.blocking);
@@ -1304,198 +1365,435 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     return cnt;
   };
 
-  let addedExtra = 0;
-  for (const [r, c] of shuffleWith(rng, allEmpty)) {
-    if (addedExtra >= targetExtra) break;
-    const dec = decorPool[addedExtra % decorPool.length];
-    if (dec.blocking && (openInRow(r) <= 2 || openInCol(c) <= 2)) continue;
-    if (tryAddObject(r, c, roomGrid[r][c], dec.icon, dec.name, dec.blocking, false)) {
-      addedExtra++;
+  // Year 7 (4x4): pick 2 blocking types (always including Bookcase or Vase) × 2 copies each = 4 blocking decor
+  // Year 8 (5x5): Bookcase ×3, Vase ×3, Table ×2 (up to 8 blocking decor)
+  // Year 9 (6x6): Bookcase ×4, Vase ×4, Table ×3 (up to 11 blocking decor)
+  let blockingPlan;
+  if (yearLevel === 7) {
+    const pairOptions = [
+      [BLOCKING_TYPES[0], BLOCKING_TYPES[1]], // Bookcase & Vase
+      [BLOCKING_TYPES[0], BLOCKING_TYPES[1]], // Weight Bookcase & Vase higher!
+      [BLOCKING_TYPES[0], BLOCKING_TYPES[2]], // Bookcase & Table
+      [BLOCKING_TYPES[1], BLOCKING_TYPES[2]], // Vase & Table
+    ];
+    const [t1, t2] = pick(rng, pairOptions);
+    blockingPlan = [
+      { type: t1, target: 2 },
+      { type: t2, target: 2 },
+    ];
+  } else if (yearLevel === 8) {
+    blockingPlan = [
+      { type: BLOCKING_TYPES[0], target: 3 }, // Bookcases
+      { type: BLOCKING_TYPES[1], target: 3 }, // Vases
+      { type: BLOCKING_TYPES[2], target: 2 }, // Tables
+    ];
+  } else {
+    blockingPlan = [
+      { type: BLOCKING_TYPES[0], target: 4 }, // Bookcases
+      { type: BLOCKING_TYPES[1], target: 4 }, // Vases
+      { type: BLOCKING_TYPES[2], target: 3 }, // Tables
+    ];
+  }
+
+  for (const plan of blockingPlan) {
+    const { type, target } = plan;
+    const placedIds = [];
+
+    for (let k = 0; k < target; k++) {
+      const candidates = emptyNonSuspectCells().filter(
+        ([r, c]) => usableInRow(r) > 2 && usableInCol(c) > 2
+      );
+      if (candidates.length === 0) break;
+
+      // Encourage natural room clustering! (e.g., 2 Bookcases in the Library, 2 Vases in the Gallery!)
+      const existingOfType = objects.filter((o) => o.icon === type.icon);
+      let chosen = null;
+
+      if (existingOfType.length === 0) {
+        // First copy prefers a matching-theme room with the fewest existing blocking decor items
+        const blockCount = (rid) =>
+          objects.filter((o) => o.roomId === rid && o.blocking && !o.isArtifact).length;
+        const sorted = [...candidates].sort((a, b) => {
+          const ra = roomGrid[a[0]][a[1]];
+          const rb = roomGrid[b[0]][b[1]];
+          const ba = blockCount(ra);
+          const bb = blockCount(rb);
+          if (ba !== bb) return ba - bb;
+          const pa = rooms[ra].preferred?.includes(type.icon) ? 0 : 1;
+          const pb = rooms[rb].preferred?.includes(type.icon) ? 0 : 1;
+          return pa - pb;
+        });
+        chosen = sorted[0];
+      } else if (existingOfType.length === 1 && rng() < 0.72) {
+        // Second copy strongly prefers the SAME room as the first copy to create multi-item rooms!
+        const clusterRoom = existingOfType[0].roomId;
+        const sameRoom = candidates.filter(([r, c]) => roomGrid[r][c] === clusterRoom);
+        chosen = sameRoom.length > 0 ? sameRoom[0] : candidates[0];
+      } else {
+        // 3rd / 4th copies spread to another room (or cluster in a second room!)
+        const countsByRoom = new Map();
+        for (const o of existingOfType) {
+          countsByRoom.set(o.roomId, (countsByRoom.get(o.roomId) || 0) + 1);
+        }
+        const underClustered = candidates.filter(([r, c]) => {
+          const cnt = countsByRoom.get(roomGrid[r][c]) || 0;
+          return existingOfType.length >= 3 ? cnt === 1 : cnt === 0;
+        });
+        chosen = underClustered.length > 0 ? underClustered[0] : candidates[0];
+      }
+
+      if (chosen && tryAddObject(chosen[0], chosen[1], type.icon, type.name, true, false, false)) {
+        placedIds.push(objects[objects.length - 1].id);
+      }
+    }
+
+    // Enforce ZERO singletons: if a blocking type couldn't fit at least 2 copies, remove the lone copy!
+    if (placedIds.length === 1) {
+      const idx = objects.findIndex((o) => o.id === placedIds[0]);
+      if (idx !== -1) {
+        const removed = objects.splice(idx, 1)[0];
+        occupiedObjSet.delete(`${removed.row},${removed.col}`);
+      }
     }
   }
 
   const blockedSet = new Set(objects.filter((o) => o.blocking).map((o) => `${o.row},${o.col}`));
+  const sittableSet = new Set(objects.filter((o) => o.sittable).map((o) => `${o.row},${o.col}`));
+  const seatAt = (r, c) => objects.find((o) => o.row === r && o.col === c && o.sittable) || null;
 
-  // ==================== BUILD YEAR-CALIBRATED MATH + SPATIAL CLUES ====================
+  // ==================== BUILD SET-BASED FURNITURE + CURRICULUM MATH CLUES ====================
   const candidateClues = [];
   const colLetter = (c) => String.fromCharCode(65 + c);
 
-  // Room clues for non-culprit suspects (Culprit's Artifact Room stays hidden to deduce!)
+  // 1. Room clues for non-culprit suspects (Culprit's Artifact Room stays hidden!)
+  // We also hold back 1 non-culprit's room clue as a lower-priority candidate so the Culprit isn't trivially spoiled!
+  const hiddenInnocentIdx = n >= 4 ? randInt(rng, 1, n - 1) : -1;
+  const fixedRoomClues = [];
   for (let i = 1; i < n; i++) {
-    candidateClues.push({
+    const roomClue = {
       id: `room-${i}`,
       tag: 'ROOM',
-      priority: 1,
+      priority: i === hiddenInnocentIdx ? 3 : 1,
       text: `${suspects[i].name} is inside the ${rooms[i].name}.`,
       check: (r, c, idx) => (idx === i ? roomGrid[r][c] === i : true),
       pairCheck: null,
-    });
+    };
+    if (i === hiddenInnocentIdx) {
+      candidateClues.push(roomClue);
+    } else {
+      fixedRoomClues.push(roomClue);
+    }
   }
 
-  // Object adjacency & alignment clues (classic Murdoku charm!)
-  const namedObjects = objects.filter((o) => !o.isArtifact);
-  function referTo(obj) {
-    const copies = objects.filter(other => other.name === obj.name);
-    if (copies.length === 1) return obj.name;
-    const room = roomGrid[obj.row][obj.col];
-    const location = rooms[room].name;
-    const extra = copies.filter(o => roomGrid[o.row][o.col] === room).length > 1
-      ? ' (' + colLetter(obj.col) + (obj.row + 1) + ')' : '';
-    return obj.name + ' in the ' + location + extra;
-  }
+  // 2. Seating clues (Chair / Sofa / Seated / Standing on bare floor!)
+  const chairObjs = objects.filter((o) => o.icon === 'chair');
+  const sofaObjs = objects.filter((o) => o.icon === 'sofa');
+
   for (let i = 0; i < n; i++) {
     const s = suspects[i];
     const sr = trueRows[i];
     const sc = trueCols[i];
+    const seat = seatAt(sr, sc);
 
-    for (const obj of namedObjects) {
-      const dr = sr - obj.row;
-      const dc = sc - obj.col;
-      const absR = Math.abs(dr);
-      const absC = Math.abs(dc);
-      const manhattan = absR + absC;
-      const distSq = dr * dr + dc * dc;
-      const objRef = referTo(obj);
+    if (seat?.icon === 'chair' && chairObjs.length >= 2) {
+      candidateClues.push({
+        id: `seat-chair-${i}`,
+        tag: 'SEAT',
+        priority: 1,
+        text: pick(rng, [
+          `${s.name} is sitting on a Chair.`,
+          `${s.name} is seated in one of the Chairs.`,
+        ]),
+        check: (r, c, idx) =>
+          idx === i ? chairObjs.some((o) => o.row === r && o.col === c) : true,
+        pairCheck: null,
+      });
+    } else if (seat?.icon === 'sofa' && sofaObjs.length >= 2) {
+      candidateClues.push({
+        id: `seat-sofa-${i}`,
+        tag: 'SEAT',
+        priority: 1,
+        text: pick(rng, [
+          `${s.name} is sitting on a Sofa.`,
+          `${s.name} is seated on one of the Sofas.`,
+        ]),
+        check: (r, c, idx) =>
+          idx === i ? sofaObjs.some((o) => o.row === r && o.col === c) : true,
+        pairCheck: null,
+      });
+    }
 
-      if (manhattan === 1) {
-        const dir = dr < 0 ? 'North of' : dr > 0 ? 'South of' : dc < 0 ? 'West of' : 'East of';
-        const phrasing = pick(rng, [
-          `${s.name} is standing directly ${dir} the ${objRef}.`,
-          `${s.name} occupies the tile immediately ${dir} the ${objRef}.`,
-        ]);
+    if (seat) {
+      candidateClues.push({
+        id: `seat-any-${i}`,
+        tag: 'SEAT',
+        priority: 2,
+        text: `${s.name} is seated (on either a Chair or a Sofa).`,
+        check: (r, c, idx) => (idx === i ? sittableSet.has(`${r},${c}`) : true),
+        pairCheck: null,
+      });
+    } else {
+      candidateClues.push({
+        id: `seat-none-${i}`,
+        tag: 'SEAT',
+        priority: 2,
+        text: pick(rng, [
+          `${s.name} is standing on bare floor (NOT sitting on any Chair or Sofa).`,
+          `${s.name} is NOT seated on any Chair or Sofa.`,
+        ]),
+        check: (r, c, idx) => (idx === i ? !sittableSet.has(`${r},${c}`) : true),
+        pairCheck: null,
+      });
+    }
+  }
+
+  // Pairwise Seating Clues
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const iSeated = sittableSet.has(`${trueRows[i]},${trueCols[i]}`);
+      const jSeated = sittableSet.has(`${trueRows[j]},${trueCols[j]}`);
+      if (iSeated && jSeated) {
         candidateClues.push({
-          id: `obj-adj-${i}-${obj.id}`,
+          id: `seat-pair-both-${i}-${j}`,
+          tag: 'SEAT',
+          priority: 2,
+          text: `Both ${suspects[i].name} and ${suspects[j].name} are seated (on a Chair or Sofa).`,
+          check: null,
+          pairCheck: (pos) =>
+            !pos[i] || !pos[j]
+              ? true
+              : sittableSet.has(`${pos[i].r},${pos[i].c}`) && sittableSet.has(`${pos[j].r},${pos[j].c}`),
+        });
+      } else if (iSeated !== jSeated) {
+        candidateClues.push({
+          id: `seat-pair-xor-${i}-${j}`,
+          tag: 'SEAT',
+          priority: 3,
+          text: `Exactly one of ${suspects[i].name} and ${suspects[j].name} is seated (on a Chair or Sofa).`,
+          check: null,
+          pairCheck: (pos) =>
+            !pos[i] || !pos[j]
+              ? true
+              : sittableSet.has(`${pos[i].r},${pos[i].c}`) !== sittableSet.has(`${pos[j].r},${pos[j].c}`),
+        });
+      }
+    }
+  }
+
+  // 3. Multi-Instance Furniture Set Clues (Bookcases, Vases, Tables — positive, negative, directional, row/col, room counts & math distances!)
+  const activeBlockingGroups = BLOCKING_TYPES.map((t) => ({
+    ...t,
+    items: objects.filter((o) => o.icon === t.icon),
+  })).filter((g) => g.items.length >= 2);
+
+  for (let i = 0; i < n; i++) {
+    const s = suspects[i];
+    const sr = trueRows[i];
+    const sc = trueCols[i];
+    const sRoom = roomGrid[sr][sc];
+    const isSeated = sittableSet.has(`${sr},${sc}`);
+
+    const orthGroupsForSuspect = [];
+
+    for (const grp of activeBlockingGroups) {
+      const items = grp.items;
+      const isOrthAdj = items.some((o) => Math.abs(sr - o.row) + Math.abs(sc - o.col) === 1);
+      const isKingAdj = items.some(
+        (o) => Math.max(Math.abs(sr - o.row), Math.abs(sc - o.col)) <= 1
+      );
+
+      if (isOrthAdj) {
+        orthGroupsForSuspect.push(grp);
+
+        // Orthogonal adjacency to ANY item of this type
+        candidateClues.push({
+          id: `furn-adj-${i}-${grp.icon}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: phrasing,
-          check: (r, c, idx) => {
-            if (idx !== i) return true;
-            if (dir === 'North of') return r === obj.row - 1 && c === obj.col;
-            if (dir === 'South of') return r === obj.row + 1 && c === obj.col;
-            if (dir === 'West of') return r === obj.row && c === obj.col - 1;
-            return r === obj.row && c === obj.col + 1;
-          },
+          text: pick(rng, [
+            `${s.name} is directly next to (N/S/E/W of) a ${grp.name}.`,
+            `${s.name} is orthogonally adjacent to a ${grp.name}.`,
+          ]),
+          check: (r, c, idx) =>
+            idx === i ? items.some((o) => Math.abs(r - o.row) + Math.abs(c - o.col) === 1) : true,
           pairCheck: null,
         });
-      } else if (absR === 1 && absC === 1) {
-        const diagDir = `${dr < 0 ? 'North' : 'South'}-${dc < 0 ? 'West' : 'East'}`;
-        candidateClues.push({
-          id: `obj-diag-${i}-${obj.id}`,
-          tag: 'SPATIAL',
-          priority: 1,
-          text: `${s.name} is diagonally adjacent (${diagDir}) to the ${objRef}.`,
-          check: (r, c, idx) => (idx === i ? r === obj.row + dr && c === obj.col + dc : true),
-          pairCheck: null,
-        });
-        if (yearLevel >= 8) {
+
+        // Specific compass direction relative to ANY item of this type
+        for (const [dr, dc, dirLabel] of [
+          [-1, 0, 'North'],
+          [1, 0, 'South'],
+          [0, -1, 'West'],
+          [0, 1, 'East'],
+        ]) {
+          if (items.some((o) => sr === o.row + dr && sc === o.col + dc)) {
+            candidateClues.push({
+              id: `furn-dir-${i}-${grp.icon}-${dirLabel}`,
+              tag: 'SPATIAL',
+              priority: 1,
+              text: `${s.name} is immediately ${dirLabel} of a ${grp.name}.`,
+              check: (r, c, idx) =>
+                idx === i ? items.some((o) => r === o.row + dr && c === o.col + dc) : true,
+              pairCheck: null,
+            });
+          }
+        }
+
+        // Seated right next to a Bookcase / Vase / Table!
+        if (isSeated) {
           candidateClues.push({
-            id: `obj-pyth2-${i}-${obj.id}`,
-            tag: 'MATH',
-            priority: 2,
-            text: `The straight-line distance from ${s.name} to the ${objRef} is exactly √2 grid units.`,
-            check: (r, c, idx) => (idx === i ? (r - obj.row) ** 2 + (c - obj.col) ** 2 === 2 : true),
+            id: `furn-seat-adj-${i}-${grp.icon}`,
+            tag: 'SEAT',
+            priority: 1,
+            text: `${s.name} is seated (on a Chair or Sofa) right next to (N/S/E/W of) a ${grp.name}.`,
+            check: (r, c, idx) =>
+              idx === i
+                ? sittableSet.has(`${r},${c}`) &&
+                  items.some((o) => Math.abs(r - o.row) + Math.abs(c - o.col) === 1)
+                : true,
             pairCheck: null,
           });
         }
-      } else if ((absR === 2 && absC === 1) || (absR === 1 && absC === 2)) {
+      } else {
+        // NEGATIVE furniture proximity clues ("不在书柜旁边" / "not touching any Vase"!)
+        if (!isKingAdj) {
+          candidateClues.push({
+            id: `furn-notouch-${i}-${grp.icon}`,
+            tag: 'SPATIAL',
+            priority: 1,
+            text: `${s.name} is NOT touching any ${grp.name} (not even diagonally).`,
+            check: (r, c, idx) =>
+              idx === i
+                ? items.every((o) => Math.max(Math.abs(r - o.row), Math.abs(c - o.col)) > 1)
+                : true,
+            pairCheck: null,
+          });
+        }
         candidateClues.push({
-          id: `obj-knight-${i}-${obj.id}`,
-          tag: yearLevel >= 8 ? 'MATH' : 'SPATIAL',
-          priority: 1,
-          text: yearLevel >= 8
-            ? `${s.name} stands a chess knight's move (distance √5 units) from the ${objRef}.`
-            : `${s.name} stands a chess knight's move (2 tiles one way, 1 tile across) from the ${objRef}.`,
-          check: (r, c, idx) => (idx === i ? (r - obj.row) ** 2 + (c - obj.col) ** 2 === 5 : true),
-          pairCheck: null,
-        });
-      } else if ((absR === 2 && absC === 0) || (absR === 0 && absC === 2)) {
-        const dir2 = dr === -2 ? 'North' : dr === 2 ? 'South' : dc === -2 ? 'West' : 'East';
-        candidateClues.push({
-          id: `obj-two-${i}-${obj.id}`,
+          id: `furn-notadj-${i}-${grp.icon}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: `${s.name} is exactly 2 tiles ${dir2} of the ${objRef}.`,
-          check: (r, c, idx) => (idx === i ? r === obj.row + dr && c === obj.col + dc : true),
-          pairCheck: null,
-        });
-      } else if (yearLevel === 9 && distSq === 8) {
-        candidateClues.push({
-          id: `obj-pyth8-${i}-${obj.id}`,
-          tag: 'MATH',
-          priority: 2,
-          text: `The straight-line distance from ${s.name} to the ${objRef} is 2√2 (√8) grid units.`,
-          check: (r, c, idx) => (idx === i ? (r - obj.row) ** 2 + (c - obj.col) ** 2 === 8 : true),
-          pairCheck: null,
-        });
-      } else if (manhattan === 2) {
-        candidateClues.push({
-          id: `obj-dist-${i}-${obj.id}`,
-          tag: 'MATH',
-          priority: 2,
-          text: `${s.name} is exactly 2 grid steps (|Δr| + |Δc| = 2) from the ${objRef}.`,
-          check: (r, c, idx) => (idx === i ? Math.abs(r - obj.row) + Math.abs(c - obj.col) === 2 : true),
+          text: pick(rng, [
+            `${s.name} is NOT next to (N/S/E/W of) any ${grp.name}.`,
+            `${s.name} is not orthogonally adjacent to any ${grp.name}.`,
+          ]),
+          check: (r, c, idx) =>
+            idx === i ? items.every((o) => Math.abs(r - o.row) + Math.abs(c - o.col) !== 1) : true,
           pairCheck: null,
         });
       }
 
-      // Mirror symmetry across central vertical or horizontal axis!
-      if (sr === obj.row && sc === n - 1 - obj.col && sc !== obj.col) {
+      // Row / Column furniture count clues (NO Bookcases in row / >= 2 Vases in row!)
+      const inRowCount = items.filter((o) => o.row === sr).length;
+      const inColCount = items.filter((o) => o.col === sc).length;
+      if (inRowCount === 0) {
         candidateClues.push({
-          id: `obj-sym-v-${i}-${obj.id}`,
+          id: `furn-norow-${i}-${grp.icon}`,
+          tag: 'SPATIAL',
+          priority: 2,
+          text: `${s.name} is in a row with NO ${grp.plural}.`,
+          check: (r, _c, idx) => (idx === i ? items.every((o) => o.row !== r) : true),
+          pairCheck: null,
+        });
+      } else if (inRowCount >= 2) {
+        candidateClues.push({
+          id: `furn-tworow-${i}-${grp.icon}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: `${s.name}'s tile is the exact left–right mirror reflection of the ${objRef} across the centre of the manor.`,
-          check: (r, c, idx) => (idx === i ? r === obj.row && c === n - 1 - obj.col : true),
+          text: `${s.name} shares a row with at least two ${grp.plural}.`,
+          check: (r, _c, idx) => (idx === i ? items.filter((o) => o.row === r).length >= 2 : true),
           pairCheck: null,
         });
       }
-      if (sc === obj.col && sr === n - 1 - obj.row && sr !== obj.row) {
+      if (inColCount === 0) {
         candidateClues.push({
-          id: `obj-sym-h-${i}-${obj.id}`,
+          id: `furn-nocol-${i}-${grp.icon}`,
+          tag: 'SPATIAL',
+          priority: 2,
+          text: `${s.name} is in a column with NO ${grp.plural}.`,
+          check: (_r, c, idx) => (idx === i ? items.every((o) => o.col !== c) : true),
+          pairCheck: null,
+        });
+      } else if (inColCount >= 2) {
+        candidateClues.push({
+          id: `furn-twocol-${i}-${grp.icon}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: `${s.name}'s tile is the exact top–bottom mirror reflection of the ${objRef} across the centre of the manor.`,
-          check: (r, c, idx) => (idx === i ? c === obj.col && r === n - 1 - obj.row : true),
+          text: `${s.name} shares a column with at least two ${grp.plural}.`,
+          check: (_r, c, idx) => (idx === i ? items.filter((o) => o.col === c).length >= 2 : true),
           pairCheck: null,
         });
       }
 
-      if (sr === obj.row) {
+      // Room furniture count clues (only when >= 2 rooms match so Culprit's room is never spoiled directly!)
+      const roomCounts = Array.from({ length: n }, (_, rid) =>
+        items.filter((o) => o.roomId === rid).length
+      );
+      if (roomCounts[sRoom] >= 2 && roomCounts.filter((cnt) => cnt >= 2).length >= 2) {
         candidateClues.push({
-          id: `obj-row-${i}-${obj.id}`,
+          id: `furn-room2-${i}-${grp.icon}`,
           tag: 'SPATIAL',
           priority: 2,
-          text: pick(rng, [
-            `${s.name} shares the same horizontal row as the ${objRef}.`,
-            `${s.name} is aligned East–West (same row) with the ${objRef}.`,
-          ]),
-          check: (r, _c, idx) => (idx === i ? r === obj.row : true),
+          text: `${s.name} is in a room containing at least two ${grp.plural}.`,
+          check: (r, c, idx) => (idx === i ? roomCounts[roomGrid[r][c]] >= 2 : true),
           pairCheck: null,
         });
-      }
-      if (sc === obj.col) {
+      } else if (roomCounts[sRoom] === 0 && roomCounts.filter((cnt) => cnt === 0).length >= 2) {
         candidateClues.push({
-          id: `obj-col-${i}-${obj.id}`,
+          id: `furn-room0-${i}-${grp.icon}`,
           tag: 'SPATIAL',
           priority: 2,
-          text: pick(rng, [
-            `${s.name} is in the same vertical column as the ${objRef}.`,
-            `${s.name} is aligned North–South (same column) with the ${objRef}.`,
-          ]),
-          check: (_r, c, idx) => (idx === i ? c === obj.col : true),
+          text: `${s.name} is in a room with NO ${grp.plural}.`,
+          check: (r, c, idx) => (idx === i ? roomCounts[roomGrid[r][c]] === 0 : true),
           pairCheck: null,
         });
       }
-      if (Math.max(absR, absC) > 1 && manhattan >= 3) {
+
+      // Maths + Nearest Furniture Distance Clues!
+      const minDistSq = Math.min(...items.map((o) => (sr - o.row) ** 2 + (sc - o.col) ** 2));
+      const minManh = Math.min(...items.map((o) => Math.abs(sr - o.row) + Math.abs(sc - o.col)));
+      if (yearLevel >= 8 && minDistSq === 2) {
         candidateClues.push({
-          id: `obj-far-${i}-${obj.id}`,
-          tag: 'SPATIAL',
-          priority: 3,
-          text: `${s.name} is NOT touching the ${objRef} (not even diagonally).`,
-          check: (r, c, idx) => (idx === i ? Math.max(Math.abs(r - obj.row), Math.abs(c - obj.col)) > 1 : true),
+          id: `math-near-pyth2-${i}-${grp.icon}`,
+          tag: 'MATH',
+          priority: 1,
+          text: `The nearest ${grp.name} to ${s.name} is at a straight-line distance of √2 grid units (diagonally adjacent, none N/S/E/W).`,
+          check: (r, c, idx) =>
+            idx === i
+              ? Math.min(...items.map((o) => (r - o.row) ** 2 + (c - o.col) ** 2)) === 2
+              : true,
+          pairCheck: null,
+        });
+      } else if (minManh >= 2 && minManh <= 3) {
+        candidateClues.push({
+          id: `math-near-manh-${i}-${grp.icon}`,
+          tag: 'MATH',
+          priority: 2,
+          text: `The nearest ${grp.name} to ${s.name} is exactly ${minManh} grid steps away (min |Δr| + |Δc| = ${minManh}).`,
+          check: (r, c, idx) =>
+            idx === i
+              ? Math.min(...items.map((o) => Math.abs(r - o.row) + Math.abs(c - o.col))) === minManh
+              : true,
           pairCheck: null,
         });
       }
+    }
+
+    // Combo adjacency: directly next to BOTH a Bookcase and a Vase (etc.)!
+    if (orthGroupsForSuspect.length >= 2) {
+      const [g1, g2] = orthGroupsForSuspect;
+      candidateClues.push({
+        id: `furn-both-${i}-${g1.icon}-${g2.icon}`,
+        tag: 'SPATIAL',
+        priority: 1,
+        text: `${s.name} is directly next to (N/S/E/W of) BOTH a ${g1.name} and a ${g2.name}.`,
+        check: (r, c, idx) =>
+          idx === i
+            ? g1.items.some((o) => Math.abs(r - o.row) + Math.abs(c - o.col) === 1) &&
+              g2.items.some((o) => Math.abs(r - o.row) + Math.abs(c - o.col) === 1)
+            : true,
+        pairCheck: null,
+      });
     }
   }
 
@@ -1515,7 +1813,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
         id: `pos-corner-${i}`,
         tag: 'SPATIAL',
         priority: 1,
-        text: `${s.name} is standing in one of the four corner tiles of the manor.`,
+        text: `${s.name} occupies one of the four corner tiles of the manor.`,
         check: (r, c, idx) => (idx === i ? (r === 0 || r === n - 1) && (c === 0 || c === n - 1) : true),
         pairCheck: null,
       });
@@ -1524,7 +1822,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
         id: `pos-interior-${i}`,
         tag: 'SPATIAL',
         priority: 2,
-        text: `${s.name} is standing strictly in the interior of the manor (not touching any outer wall).`,
+        text: `${s.name} is located strictly in the interior of the manor (not touching any outer wall).`,
         check: (r, c, idx) => (idx === i ? r > 0 && r < n - 1 && c > 0 && c < n - 1 : true),
         pairCheck: null,
       });
@@ -1533,7 +1831,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
         id: `pos-edge-${i}`,
         tag: 'SPATIAL',
         priority: 3,
-        text: `${s.name} is standing along an outer wall (border edge) of the manor.`,
+        text: `${s.name} is located along an outer wall (border edge) of the manor.`,
         check: (r, c, idx) => (idx === i ? r === 0 || r === n - 1 || c === 0 || c === n - 1 : true),
         pairCheck: null,
       });
@@ -1545,7 +1843,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
         id: `pos-maindiag-${i}`,
         tag: 'MATH',
         priority: 1,
-        text: `${s.name} sits on the main NW–SE diagonal of the manor (Row = Column).`,
+        text: `${s.name} lies on the main NW–SE diagonal of the manor (Row = Column).`,
         check: (r, c, idx) => (idx === i ? r === c : true),
         pairCheck: null,
       });
@@ -1555,7 +1853,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
         id: `pos-antidiag-${i}`,
         tag: 'MATH',
         priority: 1,
-        text: `${s.name} sits on the NE–SW diagonal (Row + Column = ${n + 1}).`,
+        text: `${s.name} lies on the NE–SW diagonal (Row + Column = ${n + 1}).`,
         check: (r, c, idx) => (idx === i ? r + c === n - 1 : true),
         pairCheck: null,
       });
@@ -1703,12 +2001,12 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
       });
     }
 
-    // Direct fallback clues (lowest priority so math/spatial clues always win first!)
+    // Direct fallback clues (lowest priority so math/furniture/seating clues always win first!)
     candidateClues.push({
       id: `row-exact-${i}`,
       tag: 'SPATIAL',
       priority: 4,
-      text: `${s.name} is standing in Row ${r1}.`,
+      text: `${s.name} is in Row ${r1}.`,
       check: (r, _c, idx) => (idx === i ? r === trueRows[i] : true),
       pairCheck: null,
     });
@@ -1716,7 +2014,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
       id: `col-exact-${i}`,
       tag: 'SPATIAL',
       priority: 4,
-      text: `${s.name} is standing in Column ${colLetter(trueCols[i])} (Col ${c1}).`,
+      text: `${s.name} is in Column ${colLetter(trueCols[i])} (Col ${c1}).`,
       check: (_r, c, idx) => (idx === i ? c === trueCols[i] : true),
       pairCheck: null,
     });
@@ -1746,6 +2044,29 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
         });
       }
 
+      const dSq = (ri - rj) ** 2 + (ci - cj) ** 2;
+      if (yearLevel >= 8 && dSq === 5) {
+        candidateClues.push({
+          id: `math-knight-${i}-${j}`,
+          tag: 'MATH',
+          priority: 1,
+          text: `${si.name} and ${sj.name} are a chess knight's move apart (straight-line distance √5 grid units).`,
+          check: null,
+          pairCheck: (pos) =>
+            !pos[i] || !pos[j] ? true : (pos[i].r - pos[j].r) ** 2 + (pos[i].c - pos[j].c) ** 2 === 5,
+        });
+      } else if (yearLevel === 9 && dSq === 8) {
+        candidateClues.push({
+          id: `math-pyth8-${i}-${j}`,
+          tag: 'MATH',
+          priority: 2,
+          text: `The straight-line distance between ${si.name} and ${sj.name} is 2√2 (√8) grid units.`,
+          check: null,
+          pairCheck: (pos) =>
+            !pos[i] || !pos[j] ? true : (pos[i].r - pos[j].r) ** 2 + (pos[i].c - pos[j].c) ** 2 === 8,
+        });
+      }
+
       if (Math.abs(ri - rj) === 1 && Math.abs(ci - cj) === 1) {
         const dVert = ri < rj ? 'North' : 'South';
         const dHorz = ci < cj ? 'West' : 'East';
@@ -1753,7 +2074,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `guest-diag-${i}-${j}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: `${si.name} stands diagonally adjacent (${dVert}-${dHorz}) to ${sj.name}.`,
+          text: `${si.name} is diagonally adjacent (${dVert}-${dHorz}) to ${sj.name}.`,
           check: null,
           pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].r - pos[j].r === ri - rj && pos[i].c - pos[j].c === ci - cj),
         });
@@ -1882,55 +2203,109 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     return count;
   }
 
-  // Select balanced clues: Room clues + Rich Math clues + Object/Spatial clues -> guaranteed unique!
-  const chosenClues = [];
-  const roomClues = candidateClues.filter((c) => c.tag === 'ROOM');
-  chosenClues.push(...roomClues);
+  // Select balanced clues: Room anchors + Seating (Chair/Sofa) + Multi-Item Furniture (Bookcase/Vase/Table) + Rich Maths!
+  const chosenClues = [...fixedRoomClues];
+  const fixedRoomCount = fixedRoomClues.length;
 
+  const isFurnClue = (c) => c.id.startsWith('furn-');
+  const isFurnNegClue = (c) =>
+    c.id.startsWith('furn-notadj-') ||
+    c.id.startsWith('furn-notouch-') ||
+    c.id.startsWith('furn-norow-') ||
+    c.id.startsWith('furn-nocol-') ||
+    c.id.startsWith('furn-room0-');
+
+  const seatP1 = shuffleWith(rng, candidateClues.filter((c) => c.tag === 'SEAT' && c.priority === 1));
+  const seatP2 = shuffleWith(rng, candidateClues.filter((c) => c.tag === 'SEAT' && c.priority === 2));
+  const furnNeg = shuffleWith(rng, candidateClues.filter((c) => isFurnNegClue(c)));
+  const furnPosP1 = shuffleWith(rng, candidateClues.filter((c) => isFurnClue(c) && !isFurnNegClue(c) && c.priority === 1));
   const mathP1 = shuffleWith(rng, candidateClues.filter((c) => c.tag === 'MATH' && c.priority === 1));
-  const spatialP1 = shuffleWith(rng, candidateClues.filter((c) => c.tag === 'SPATIAL' && c.priority === 1));
-  const mixedP2 = shuffleWith(rng, candidateClues.filter((c) => c.tag !== 'ROOM' && c.priority === 2));
-  const mixedP3 = shuffleWith(rng, candidateClues.filter((c) => c.priority >= 3));
+  const otherSpatialP1 = shuffleWith(
+    rng,
+    candidateClues.filter((c) => c.tag === 'SPATIAL' && !isFurnClue(c) && c.priority === 1)
+  );
+  const mixedP2 = shuffleWith(
+    rng,
+    candidateClues.filter((c) => c.priority === 2 && !isFurnNegClue(c) && c.tag !== 'SEAT')
+  );
+  const mixedP3 = shuffleWith(rng, candidateClues.filter((c) => c.priority === 3));
+  const fallbackP4 = shuffleWith(rng, candidateClues.filter((c) => c.priority >= 4));
 
-  // Interleave Math & Spatial P1 clues so every case has strong math + cozy manor object clues!
-  const interleaved = [];
-  const maxLen = Math.max(mathP1.length, spatialP1.length);
-  for (let k = 0; k < maxLen; k++) {
-    if (mathP1[k]) interleaved.push(mathP1[k]);
-    if (spatialP1[k]) interleaved.push(spatialP1[k]);
-  }
-  const orderedPool = [...interleaved, ...mixedP2, ...mixedP3];
+  const clueSubjectKey = (cl) => {
+    const m = cl.id.match(/-(\d+)(?:-|$)/);
+    return m ? m[1] : null;
+  };
 
-  for (const cl of orderedPool) {
-    if (countMurdokuSolutions(chosenClues) === 1) break;
-    // Never give a second linear equation for the same person (keeps Culprit deduction suspenseful!)
+  const tryPushClue = (cl, avoidDupMathSubject = false) => {
+    if (!cl || chosenClues.some((x) => x.id === cl.id)) return false;
+    // Never give a second linear equation for the same person
     if (cl.id.startsWith('math-eq-')) {
       const personIdx = cl.id.split('-').pop();
       if (chosenClues.some((x) => x.id.startsWith('math-eq-') && x.id.split('-').pop() === personIdx)) {
-        continue;
+        return false;
+      }
+    }
+    if (avoidDupMathSubject && cl.tag === 'MATH') {
+      const subj = clueSubjectKey(cl);
+      if (subj !== null && chosenClues.some((x) => x.tag === 'MATH' && clueSubjectKey(x) === subj)) {
+        return false;
       }
     }
     chosenClues.push(cl);
+    return true;
+  };
+
+  // Seed 1 Chair/Sofa seating clue + 1 negative furniture clue (e.g. NOT next to any Bookcase) up front!
+  if (seatP1[0]) tryPushClue(seatP1[0]);
+  if (furnNeg[0]) tryPushClue(furnNeg[0]);
+
+  // Interleave Math, Seating, Positive/Negative Furniture, and Spatial clues for crisp variety!
+  const interleaved = [];
+  const buckets = [mathP1, seatP1.slice(1), furnPosP1, furnNeg.slice(1), seatP2, otherSpatialP1];
+  const maxLen = Math.max(...buckets.map((b) => b.length));
+  for (let k = 0; k < maxLen; k++) {
+    for (const b of buckets) {
+      if (b[k]) interleaved.push(b[k]);
+    }
+  }
+  const orderedPool = [...interleaved, ...mixedP2, ...mixedP3, ...fallbackP4];
+
+  // Pass 1: prefer spreading MATH clues across distinct suspects
+  for (const cl of orderedPool) {
+    if (countMurdokuSolutions(chosenClues) === 1) break;
+    tryPushClue(cl, true);
+  }
+  // Pass 2: if still >1 solution, allow any remaining candidate clue
+  if (countMurdokuSolutions(chosenClues) !== 1) {
+    for (const cl of orderedPool) {
+      if (countMurdokuSolutions(chosenClues) === 1) break;
+      tryPushClue(cl, false);
+    }
   }
 
-  // Ensure at least 2 MATH clues are included, preferring distinct suspects
-  let mathCount = chosenClues.filter((c) => c.tag === 'MATH').length;
-  for (const mc of mathP1) {
-    if (mathCount >= 2) break;
-    const pIdx = mc.id.split('-').pop();
-    if (mc.id.startsWith('math-eq-') && chosenClues.some((x) => x.id.startsWith('math-eq-') && x.id.split('-').pop() === pIdx)) {
-      continue;
-    }
-    if (!chosenClues.some((x) => x.id === mc.id)) {
-      chosenClues.push(mc);
-      mathCount++;
-    }
+  // Guarantee minimum richness: >= 2 MATH clues (prefer distinct suspects), >= 1 SEAT clue, >= 1 multi-item furniture clue!
+  const targetMath = yearLevel >= 8 ? 3 : 2;
+  for (const mc of [...mathP1, ...mixedP2.filter((c) => c.tag === 'MATH')]) {
+    if (chosenClues.filter((c) => c.tag === 'MATH').length >= targetMath) break;
+    tryPushClue(mc, true);
+  }
+  for (const mc of [...mathP1, ...mixedP2.filter((c) => c.tag === 'MATH')]) {
+    if (chosenClues.filter((c) => c.tag === 'MATH').length >= 2) break;
+    tryPushClue(mc, false);
+  }
+  if (chosenClues.filter((c) => c.tag === 'SEAT').length < 1) {
+    tryPushClue(seatP1[0] || seatP2[0]);
+  }
+  if (chosenClues.filter((c) => isFurnClue(c)).length < 1) {
+    tryPushClue(furnNeg[0] || furnPosP1[0]);
   }
 
-  // Prune strictly redundant non-essential clues while keeping >= 2 math clues
-  for (let i = chosenClues.length - 1; i >= roomClues.length; i--) {
+  // Prune strictly redundant non-essential clues while protecting our core mix (>=2 MATH, >=1 SEAT, >=1 furniture)
+  for (let i = chosenClues.length - 1; i >= fixedRoomCount; i--) {
     const item = chosenClues[i];
     if (item.tag === 'MATH' && chosenClues.filter((c) => c.tag === 'MATH').length <= 2) continue;
+    if (item.tag === 'SEAT' && chosenClues.filter((c) => c.tag === 'SEAT').length <= 1) continue;
+    if (isFurnClue(item) && chosenClues.filter((c) => isFurnClue(c)).length <= 1) continue;
     const without = chosenClues.filter((_, idx) => idx !== i);
     if (countMurdokuSolutions(without) === 1) {
       chosenClues.splice(i, 1);
@@ -1972,8 +2347,14 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
   }
 
   const clueItems = [
-    { tag: 'RULE', text: `Place 1 guest per row and 1 per column. Furniture tiles cannot hold guests (rugs can!).` },
-    { tag: 'RULE', text: `The Culprit is the ONLY guest inside the ${rooms[0].name} (with the ${baseCase.artifact}).` },
+    {
+      tag: 'RULE',
+      text: `Place 1 guest per row and 1 per column. Guests can sit on Chairs & Sofas, but cannot stand on Bookcases, Vases, Tables, or the Artifact.`,
+    },
+    {
+      tag: 'RULE',
+      text: `The Culprit is the ONLY guest inside the ${rooms[0].name} (with the ${baseCase.artifact}).`,
+    },
     ...chosenClues.map((c) => ({ tag: c.tag, text: c.text })),
   ];
 
@@ -1990,7 +2371,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     rooms,
     roomGrid,
     objects,
-    landmarks: objects.filter((o) => o.isArtifact || ['bookshelf', 'fountain', 'telescope', 'fireplace', 'globe', 'clock'].includes(o.icon)),
+    landmarks: objects.filter((o) => o.isArtifact || o.blocking),
     clues: clueItems.map((c) => c.text),
     clueItems,
     vaultFormula,

@@ -276,6 +276,62 @@ export const ManorObjectArt: React.FC<{ icon: string; size?: number }> = ({ icon
         </svg>
       );
 
+    case 'chair': // Sittable classic wooden study chair with cushioned emerald seat!
+      return (
+        <svg width={s} height={s} viewBox="0 0 48 48" fill="none">
+          {/* Wooden back frame */}
+          <rect x="12" y="6" width="24" height="16" rx="4" fill="#8B5A2B" stroke="#1B2430" strokeWidth="2" />
+          <rect x="16" y="10" width="16" height="9" rx="2" fill="#B57B45" stroke="#5C3A21" strokeWidth="1.2" />
+          {/* Cushioned seat */}
+          <rect x="10" y="21" width="28" height="14" rx="4" fill="#1E7F5C" stroke="#1B2430" strokeWidth="2" />
+          <rect x="14" y="24" width="20" height="8" rx="2" fill="#2FA378" />
+          {/* Front wooden legs */}
+          <rect x="12" y="35" width="4.5" height="7" rx="1.5" fill="#6B3E26" stroke="#1B2430" strokeWidth="1.6" />
+          <rect x="31.5" y="35" width="4.5" height="7" rx="1.5" fill="#6B3E26" stroke="#1B2430" strokeWidth="1.6" />
+        </svg>
+      );
+
+    case 'sofa': // Sittable plush Victorian two-seat sofa with rolled arms & tufted cushions!
+      return (
+        <svg width={s} height={s} viewBox="0 0 48 48" fill="none">
+          {/* Tufted velvet backrest */}
+          <rect x="8" y="9" width="32" height="17" rx="6" fill="#882436" stroke="#1B2430" strokeWidth="2" />
+          <circle cx="17" cy="17" r="1.6" fill="#5E1523" />
+          <circle cx="24" cy="17" r="1.6" fill="#5E1523" />
+          <circle cx="31" cy="17" r="1.6" fill="#5E1523" />
+          {/* Two seat cushions */}
+          <rect x="10" y="24" width="14" height="12" rx="3" fill="#B8323B" stroke="#1B2430" strokeWidth="1.8" />
+          <rect x="24" y="24" width="14" height="12" rx="3" fill="#B8323B" stroke="#1B2430" strokeWidth="1.8" />
+          {/* Rolled armrests */}
+          <rect x="4" y="18" width="7.5" height="18" rx="3.5" fill="#6F1B2B" stroke="#1B2430" strokeWidth="1.8" />
+          <rect x="36.5" y="18" width="7.5" height="18" rx="3.5" fill="#6F1B2B" stroke="#1B2430" strokeWidth="1.8" />
+          {/* Short turned wooden feet */}
+          <rect x="9" y="36" width="4" height="5" rx="1.2" fill="#5C3A21" stroke="#1B2430" strokeWidth="1.4" />
+          <rect x="35" y="36" width="4" height="5" rx="1.2" fill="#5C3A21" stroke="#1B2430" strokeWidth="1.4" />
+        </svg>
+      );
+
+    case 'vase': // Elegant blue-and-white porcelain vase on wooden stand with sprigs!
+      return (
+        <svg width={s} height={s} viewBox="0 0 48 48" fill="none">
+          {/* Botanical sprigs peeking from rim */}
+          <path d="M24 13 C20 8 15 7 15 4 C19 4 22 7 24 12 Z" fill="#1E7F5C" stroke="#1B2430" strokeWidth="1.2" />
+          <path d="M24 13 C28 8 33 7 33 4 C29 4 26 7 24 12 Z" fill="#2FA378" stroke="#1B2430" strokeWidth="1.2" />
+          <circle cx="24" cy="7" r="2.6" fill="#F5C451" stroke="#92400E" strokeWidth="1.1" />
+          {/* Vase rim & neck */}
+          <rect x="18" y="11" width="12" height="4" rx="2" fill="#E0F2FE" stroke="#1B2430" strokeWidth="1.8" />
+          <path d="M20 15 L28 15 L30 20 L18 20 Z" fill="#F8FAFC" stroke="#1B2430" strokeWidth="1.8" />
+          {/* Porcelain belly with cobalt motif */}
+          <path d="M18 20 C12 24 12 34 18 37 L30 37 C36 34 36 24 30 20 Z" fill="#F8FAFC" stroke="#1B2430" strokeWidth="2" />
+          <path d="M14.8 27 Q24 31 33.2 27" stroke="#1D4ED8" strokeWidth="2.2" fill="none" />
+          <circle cx="24" cy="25" r="2.3" fill="#2563EB" />
+          <circle cx="18.5" cy="31.5" r="1.5" fill="#2563EB" />
+          <circle cx="29.5" cy="31.5" r="1.5" fill="#2563EB" />
+          {/* Wooden display base */}
+          <rect x="15" y="37" width="18" height="4.5" rx="2" fill="#6B3E26" stroke="#1B2430" strokeWidth="1.8" />
+        </svg>
+      );
+
     case 'armchair':
       return (
         <svg width={s} height={s} viewBox="0 0 48 48" fill="none">

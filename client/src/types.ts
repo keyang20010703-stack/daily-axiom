@@ -198,6 +198,7 @@ export interface MurdokuObject {
   row: number;
   col: number;
   blocking: boolean;
+  sittable?: boolean;
   isArtifact: boolean;
 }
 
@@ -210,7 +211,7 @@ export interface MurdokuLandmark {
 }
 
 export interface MurdokuClueItem {
-  tag: 'RULE' | 'ROOM' | 'SPATIAL' | 'MATH';
+  tag: 'RULE' | 'ROOM' | 'SEAT' | 'SPATIAL' | 'MATH';
   text: string;
 }
 

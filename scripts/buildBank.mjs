@@ -112,23 +112,32 @@ for (const yr of YEARS) {
     });
   }
 
-  // 5. Murdoku Mystery: 30 unique cases per year (unique titles within year, unique solutions, zero duplicate object refs!)
+  // 5. Murdoku Mystery: 30 unique cases per year (clean repeatable Chairs/Sofas/Bookcases/Vases/Tables, >=2 MATH clues, >=1 SEAT clue!)
   const usedTitles = new Set();
   seed = 0;
   while (bank.puzzles[yr].murdoku.length < DAYS) {
-    const dStr = `bank-y${yr}-md-${seed++}`;
-    const p = generateMurdoku(dStr, yr, seed * 19);
+    const dStr = `bank-y${yr}-md2-${seed++}`;
+    const p = generateMurdoku(dStr, yr, seed * 23);
     // Prefer distinct case titles across the 30 days
     if (usedTitles.has(p.caseTitle) && seed < 600) continue;
-    // Audit zero ambiguous duplicate object references
-    let dupRef = false;
+    // Audit zero singleton furniture types & zero ambiguous duplicate object references
+    let bad = false;
+    const furnCounts = {};
+    for (const obj of p.objects) {
+      if (obj.isArtifact) continue;
+      furnCounts[obj.icon] = (furnCounts[obj.icon] || 0) + 1;
+    }
+    if (Object.values(furnCounts).some((cnt) => cnt < 2)) bad = true;
+    const seatClues = (p.clueItems || []).filter((c) => c.tag === 'SEAT').length;
+    const mathClues = (p.clueItems || []).filter((c) => c.tag === 'MATH').length;
+    if (seatClues < 1 || mathClues < 2) bad = true;
     for (const obj of p.objects) {
       if (p.objects.filter((o) => o.name === obj.name).length < 2) continue;
       for (const cl of p.clues) {
-        if (cl.includes('the ' + obj.name + '.')) dupRef = true;
+        if (cl.includes('the ' + obj.name + '.')) bad = true;
       }
     }
-    if (dupRef) continue;
+    if (bad) continue;
     const hash = computePuzzleHash('murdoku', p);
     if (globalHashes.has(hash)) continue;
     globalHashes.add(hash);
@@ -136,7 +145,7 @@ for (const yr of YEARS) {
     const idx = bank.puzzles[yr].murdoku.length + 1;
     delete p.date;
     bank.puzzles[yr].murdoku.push({
-      bankItemId: `murd-y${yr}-${String(idx).padStart(3, '0')}`,
+      bankItemId: `murd2-y${yr}-${String(idx).padStart(3, '0')}`,
       hash,
       puzzle: p,
     });

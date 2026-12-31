@@ -39,6 +39,25 @@ for (const yr of [7, 8, 9]) {
           krPrompts.add(pr.prompt);
         }
       }
+      if (pt === 'murdoku') {
+        const allowedIcons = new Set(['artifact', 'chair', 'sofa', 'bookshelf', 'vase', 'table']);
+        const counts = {};
+        for (const obj of item.puzzle.objects) {
+          assert(allowedIcons.has(obj.icon), `Unexpected cluttered Murdoku icon: ${obj.icon}`);
+          if (!obj.isArtifact) counts[obj.icon] = (counts[obj.icon] || 0) + 1;
+        }
+        for (const [icon, cnt] of Object.entries(counts)) {
+          assert(cnt >= 2, `Murdoku furniture type ${icon} must appear >= 2 times (got ${cnt})`);
+        }
+        const seatedCount = item.puzzle.solution.filter((s) =>
+          item.puzzle.objects.some((o) => o.sittable && o.row === s.row && o.col === s.col)
+        ).length;
+        assert(seatedCount >= 1, 'Murdoku must have at least 1 seated suspect');
+        const seatClues = (item.puzzle.clueItems || []).filter((c) => c.tag === 'SEAT').length;
+        const mathClues = (item.puzzle.clueItems || []).filter((c) => c.tag === 'MATH').length;
+        assert(seatClues >= 1, 'Murdoku must include at least 1 SEAT clue');
+        assert(mathClues >= 2, 'Murdoku must include at least 2 MATH clues');
+      }
     }
   }
 }
@@ -215,12 +234,17 @@ for (const year of [7, 8, 9]) {
     assert.equal(countCalcudokuSolutions(grid.size, grid.cages, 2), 1);
     const plan = generateMurdoku(date, year);
     assert(plan.roomGrid.flat().every((id) => plan.rooms[id]));
+    const fCounts = {};
     for (const obj of plan.objects) {
+      if (!obj.isArtifact) fCounts[obj.icon] = (fCounts[obj.icon] || 0) + 1;
       if (plan.objects.filter((o) => o.name === obj.name).length < 2) continue;
       for (const clue of plan.clues) {
         if (clue.includes('the ' + obj.name + '.')) duplicates++;
       }
     }
+    assert(Object.values(fCounts).every((c) => c >= 2), 'Zero singleton furniture allowed in Murdoku');
+    assert((plan.clueItems || []).filter((c) => c.tag === 'SEAT').length >= 1);
+    assert((plan.clueItems || []).filter((c) => c.tag === 'MATH').length >= 2);
   }
   assert.equal(duplicates, 0);
   console.log({ year, checked: 60, max, duplicates });

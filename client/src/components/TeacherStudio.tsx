@@ -17,6 +17,7 @@ import {
   Calendar,
   AlertTriangle,
   Database,
+  Clock,
 } from 'lucide-react';
 import { api, formatTime } from '../api';
 import type { AdminOverview, AdminSettings, PuzzleType, YearLevel } from '../types';
@@ -373,7 +374,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
             <div style={{ fontSize: 13, lineHeight: 1.5 }}>
               The following non-repeating puzzle banks are running low and need new questions soon:{' '}
               <strong>
-                {data.bankStatus.alerts.map((a) => `${a.title} (${a.remaining}d left)`).join(' • ')}
+                {data.bankStatus.alerts.map((a) => `${a.title} (${a.remaining} days left)`).join(' • ')}
               </strong>
             </div>
           </div>
@@ -408,76 +409,181 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
         <button type="button" className={`btn btn-sm ${tab === 'puzzles' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('puzzles')}>
           <Sparkles size={15} /> Year 7/8/9 Puzzle Studio
         </button>
-        <button type="button" className={'btn btn-sm '+(tab==='project'?'btn-ink':'btn-outline')} onClick={()=>setTab('project')}>Class warm-up</button>
+        <button type="button" className={`btn btn-sm ${tab === 'project' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('project')}>
+          <Clock size={15} /> Class Warm-Up
+        </button>
         <button type="button" className={`btn btn-sm ${tab === 'students' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('students')}>
           <Users size={15} /> Students & Submissions ({data.students.length})
         </button>
       </div>
 
-      {tab==='project' && <ClassTimer data={data}/>}
+      {tab === 'project' && <ClassTimer data={data} />}
       {/* ==================== TAB 1: DAILY CONTROLS ==================== */}
       {tab === 'control' && (
-        <div className="grid-2">
+        <div className="grid-2" style={{ alignItems: 'start' }}>
           <div className="paper-card" style={{ padding: 22 }}>
-            <h3 className="font-serif" style={{ margin: '0 0 8px', fontSize: 20 }}>
-              Open Puzzle Types Today
-            </h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+              <h3 className="font-serif" style={{ margin: 0, fontSize: 20 }}>
+                Open Puzzle Types Today
+              </h3>
+              <span
+                className="tag"
+                style={{
+                  textTransform: 'none',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                }}
+              >
+                {draft.enabledPuzzles.length} / {Object.keys(data.puzzleMeta).length} active
+              </span>
+            </div>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--ink-soft)' }}>
-              Choose how many puzzle types are open simultaneously for students (open just 1 featured puzzle, 2–3 favourites, or all 5!).
+              Toggle which daily puzzles students can play today. Question banks automatically advance at midnight without repeats.
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
               {Object.values(data.puzzleMeta).map((pm) => {
                 const enabled = draft.enabledPuzzles.includes(pm.id);
                 const bankY7 = data.bankStatus?.byGame?.[7]?.[pm.id];
                 const bankY8 = data.bankStatus?.byGame?.[8]?.[pm.id];
                 const bankY9 = data.bankStatus?.byGame?.[9]?.[pm.id];
-                const minRem = Math.min(bankY7?.remaining ?? 99, bankY8?.remaining ?? 99, bankY9?.remaining ?? 99);
-                const low = minRem < (data.bankStatus?.threshold ?? 5);
+                const threshold = data.bankStatus?.threshold ?? 5;
+                const yearBanks = [
+                  { yr: 7, rem: bankY7?.remaining },
+                  { yr: 8, rem: bankY8?.remaining },
+                  { yr: 9, rem: bankY9?.remaining },
+                ].filter((x) => typeof x.rem === 'number') as Array<{ yr: number; rem: number }>;
+                const minRem = yearBanks.length > 0 ? Math.min(...yearBanks.map((x) => x.rem)) : 99;
+                const low = minRem < threshold;
                 return (
-                  <label
+                  <div
                     key={pm.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '12px 14px',
-                      borderRadius: 12,
-                      border: `1.5px solid ${low ? 'var(--crimson)' : enabled ? pm.accent : 'var(--border)'}`,
-                      background: low ? 'var(--tint-crimson-bg)' : enabled ? `${pm.accent}10` : 'var(--paper)',
-                      cursor: 'pointer',
-                      gap: 10,
+                    onClick={() => {
+                      const next = enabled
+                        ? draft.enabledPuzzles.filter((x) => x !== pm.id)
+                        : [...draft.enabledPuzzles, pm.id];
+                      if (next.length > 0) setDraft({ ...draft, enabledPuzzles: next });
                     }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 800, fontSize: 15, color: enabled ? pm.accent : 'var(--ink)' }}>
-                          {pm.title}
-                        </span>
-                        {low ? (
-                          <span className="tag tag-crimson">
-                            <AlertTriangle size={11} /> Low Bank ({minRem}d left)
-                          </span>
-                        ) : bankY7 ? (
-                          <span className="tag tag-emerald">
-                            <Database size={11} /> Y7:{bankY7.remaining}d · Y8:{bankY8?.remaining}d · Y9:{bankY9?.remaining}d
-                          </span>
-                        ) : null}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>{pm.tagline}</div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={enabled}
-                      style={{ width: 19, height: 19, accentColor: pm.accent, flexShrink: 0 }}
-                      onChange={() => {
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         const next = enabled
                           ? draft.enabledPuzzles.filter((x) => x !== pm.id)
                           : [...draft.enabledPuzzles, pm.id];
                         if (next.length > 0) setDraft({ ...draft, enabledPuzzles: next });
-                      }}
-                    />
-                  </label>
+                      }
+                    }}
+                    style={{
+                      padding: '13px 15px',
+                      borderRadius: 12,
+                      border: `1px solid ${low ? 'var(--tint-crimson-border)' : 'var(--border)'}`,
+                      borderLeft: `4px solid ${low ? 'var(--crimson)' : enabled ? pm.accent : 'var(--border)'}`,
+                      background: low ? 'var(--tint-crimson-bg)' : enabled ? 'var(--card)' : 'var(--paper)',
+                      opacity: enabled ? 1 : 0.72,
+                      cursor: 'pointer',
+                      transition: 'all 0.14s ease',
+                    }}
+                  >
+                    {/* Top row: Title + Toggle Switch */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <span style={{ fontWeight: 800, fontSize: 15.5, color: 'var(--ink)' }}>
+                          {pm.title}
+                        </span>
+                        {low && (
+                          <span
+                            className="tag tag-crimson"
+                            style={{ textTransform: 'none', fontSize: 11, padding: '2px 8px' }}
+                          >
+                            <AlertTriangle size={11} /> Low bank ({minRem} days left)
+                          </span>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            color: enabled ? pm.accent : 'var(--ink-muted)',
+                          }}
+                        >
+                          {enabled ? 'Open' : 'Hidden'}
+                        </span>
+                        <span
+                          aria-checked={enabled}
+                          role="switch"
+                          style={{
+                            width: 38,
+                            height: 22,
+                            borderRadius: 99,
+                            background: enabled ? pm.accent : 'var(--border)',
+                            padding: 2,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: enabled ? 'flex-end' : 'flex-start',
+                            transition: 'background 0.15s ease',
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 18,
+                              height: 18,
+                              borderRadius: '50%',
+                              background: '#ffffff',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.22)',
+                            }}
+                          />
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Middle row: Clean 1-line description */}
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 4, lineHeight: 1.4 }}>
+                      {pm.tagline}
+                    </div>
+
+                    {/* Bottom row: Clear human-readable remaining days per year (no cryptic uppercase D!) */}
+                    {yearBanks.length > 0 && (
+                      <div
+                        style={{
+                          marginTop: 9,
+                          paddingTop: 8,
+                          borderTop: '1px dashed var(--border)',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: '4px 12px',
+                          fontSize: 11.5,
+                          color: 'var(--ink-muted)',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700 }}>
+                          <Database size={11} /> Bank remaining:
+                        </span>
+                        {yearBanks.map(({ yr, rem }) => {
+                          const yrLow = rem < threshold;
+                          return (
+                            <span
+                              key={yr}
+                              style={{
+                                fontWeight: yrLow ? 800 : 600,
+                                color: yrLow ? 'var(--tint-crimson-fg)' : 'var(--ink-soft)',
+                              }}
+                            >
+                              Year {yr}:{' '}
+                              <span className="font-mono" style={{ fontWeight: 700 }}>
+                                {rem}
+                              </span>{' '}
+                              {rem === 1 ? 'day' : 'days'}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -485,7 +591,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
             {data.bankStatus?.curiosity && (
               <div
                 style={{
-                  padding: '10px 14px',
+                  padding: '11px 14px',
                   borderRadius: 10,
                   background: 'var(--paper)',
                   border: '1px solid var(--border)',
@@ -494,14 +600,21 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
                   gap: 8,
                 }}
               >
-                <span>
-                  <strong>Daily Maths Curiosity Bank</strong> (zero-repeat queue)
+                <span style={{ color: 'var(--ink-soft)' }}>
+                  <strong style={{ color: 'var(--ink)' }}>Daily Maths Curiosity</strong> · non-repeating queue
                 </span>
-                <span className={`tag ${data.bankStatus.curiosity.lowAlert ? 'tag-crimson' : 'tag-teal'}`}>
-                  {data.bankStatus.curiosity.remaining} / {data.bankStatus.curiosity.total} days left
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: data.bankStatus.curiosity.lowAlert ? 'var(--tint-crimson-fg)' : 'var(--tint-teal-fg)',
+                  }}
+                >
+                  {data.bankStatus.curiosity.remaining} of {data.bankStatus.curiosity.total} days left
                 </span>
               </div>
             )}
@@ -513,35 +626,62 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="paper-card" style={{ padding: 22 }}>
-              <h3 className="font-serif" style={{ margin: '0 0 14px', fontSize: 20 }}>
+              <h3 className="font-serif" style={{ margin: '0 0 4px', fontSize: 20 }}>
                 Classroom Options
               </h3>
+              <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--ink-soft)' }}>
+                Manage archive access, student nickname safety, timers, and teacher access.
+              </p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.allowArchive}
-                    onChange={(e) => setDraft({ ...draft, allowArchive: e.target.checked })}
-                  />
-                  Allow students to practice past 3 days (expired puzzles auto-prune)
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.allowCustomNames}
-                    onChange={(e) => setDraft({ ...draft, allowCustomNames: e.target.checked })}
-                  />
-                  Allow custom student nicknames (uncheck for Auto Safe Names)
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.profanityFilter}
-                    onChange={(e) => setDraft({ ...draft, profanityFilter: e.target.checked })}
-                  />
-                  Enable school-safe profanity filter
-                </label>
+              <div style={{ display: 'flex', flexDirection: 'column', marginBottom: 16 }}>
+                {[
+                  {
+                    key: 'allowArchive',
+                    checked: draft.allowArchive,
+                    title: '3-day practice archive',
+                    desc: 'Students can replay the past 3 days; older puzzles prune automatically.',
+                    onChange: (v: boolean) => setDraft({ ...draft, allowArchive: v }),
+                  },
+                  {
+                    key: 'allowCustomNames',
+                    checked: draft.allowCustomNames,
+                    title: 'Allow custom nicknames',
+                    desc: 'Turn off to assign random school-safe maths nicknames automatically.',
+                    onChange: (v: boolean) => setDraft({ ...draft, allowCustomNames: v }),
+                  },
+                  {
+                    key: 'profanityFilter',
+                    checked: draft.profanityFilter,
+                    title: 'Multilingual nickname safety filter',
+                    desc: 'Blocks inappropriate names across all languages plus AI review.',
+                    onChange: (v: boolean) => setDraft({ ...draft, profanityFilter: v }),
+                  },
+                ].map((opt, idx) => (
+                  <label
+                    key={opt.key}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '10px 0',
+                      borderTop: idx === 0 ? '1px solid var(--border)' : 'none',
+                      borderBottom: '1px solid var(--border)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>{opt.title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{opt.desc}</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={opt.checked}
+                      onChange={(e) => opt.onChange(e.target.checked)}
+                      style={{ width: 18, height: 18, accentColor: 'var(--emerald)', flexShrink: 0, cursor: 'pointer' }}
+                    />
+                  </label>
+                ))}
               </div>
 
               <div style={{ marginBottom: 14 }}>
@@ -694,9 +834,12 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                         <span className="tag tag-emerald">Auto Midnight Queue</span>
                       )}
                       {bankInfo && (
-                        <span className={`tag ${bankInfo.lowAlert ? 'tag-crimson' : 'tag-teal'}`}>
+                        <span
+                          className={`tag ${bankInfo.lowAlert ? 'tag-crimson' : 'tag-teal'}`}
+                          style={{ textTransform: 'none' }}
+                        >
                           {bankInfo.lowAlert ? <AlertTriangle size={11} /> : null}
-                          {bankInfo.remaining}d left
+                          {bankInfo.remaining} {bankInfo.remaining === 1 ? 'day' : 'days'} left
                         </span>
                       )}
                     </div>

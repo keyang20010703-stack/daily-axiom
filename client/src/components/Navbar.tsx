@@ -1,6 +1,7 @@
 import React from 'react';
 import { CalendarDays, Trophy, ShieldCheck, LogOut, Flame, BookOpen } from 'lucide-react';
 import type { Student } from '../types';
+import { ThemeToggle } from './ThemeToggle';
 
 export type PageView = 'daily' | 'leaderboard' | 'admin' | 'puzzle';
 
@@ -27,7 +28,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         position: 'sticky',
         top: 0,
         zIndex: 60,
-        background: 'rgba(250, 248, 243, 0.94)',
+        background: 'var(--header-bg)',
         backdropFilter: 'blur(10px)',
         borderBottom: '1.5px solid var(--border)',
       }}
@@ -65,8 +66,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'var(--ink)',
-              color: '#FAF8F3',
+              background: 'var(--btn-ink-bg)',
+              color: 'var(--btn-ink-fg)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -107,40 +108,44 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        {/* Student Pill */}
-        {student && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '5px 10px 5px 12px',
-              borderRadius: 10,
-              background: '#ffffff',
-              border: '1.5px solid var(--border)',
-            }}
-          >
-            <div style={{ lineHeight: 1.2 }}>
-              <div style={{ fontSize: 13, fontWeight: 800 }}>{student.name}</div>
-              <div style={{ fontSize: 11, color: 'var(--ink-soft)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>Year {student.yearLevel} ({student.className})</span>
-                <span>•</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: 'var(--crimson)', fontWeight: 700 }}>
-                  <Flame size={12} /> {student.streak}d
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              style={{ padding: '4px 7px' }}
-              onClick={onSwitchStudent}
-              title="Switch Student / Year"
+        {/* Right Controls: Theme Toggle + Student Pill */}
+        <div className="header-right" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ThemeToggle />
+          {student && (
+            <div
+              className="student-pill"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '5px 10px 5px 12px',
+                borderRadius: 10,
+                background: 'var(--card)',
+                border: '1.5px solid var(--border)',
+              }}
             >
-              <LogOut size={14} />
-            </button>
-          </div>
-        )}
+              <div style={{ lineHeight: 1.2 }}>
+                <div className="student-pill-name" style={{ fontSize: 13, fontWeight: 800 }}>{student.name}</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-soft)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>Year {student.yearLevel} ({student.className})</span>
+                  <span>•</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: 'var(--crimson)', fontWeight: 700 }}>
+                    <Flame size={12} /> {student.streak}d
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ padding: '4px 7px' }}
+                onClick={onSwitchStudent}
+                title="Switch Student / Year"
+              >
+                <LogOut size={14} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

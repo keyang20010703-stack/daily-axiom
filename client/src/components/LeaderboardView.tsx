@@ -154,7 +154,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                 style={{
                   padding: '18px 20px',
                   borderTop: `4px solid ${medalColor}`,
-                  background: isMe ? '#f3faf6' : '#ffffff',
+                  background: isMe ? 'var(--card-me-bg)' : 'var(--card)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -171,7 +171,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                     <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 700 }}>
                       {sort === 'speed' ? (scope === 'today' ? 'TOTAL TIME' : 'AVERAGE TIME') : 'TOTAL SCORE'}
                     </div>
-                    <div className="font-mono" style={{ fontSize: 24, fontWeight: 800, color: sort === 'speed' ? '#1A6B8A' : 'var(--ink)' }}>
+                    <div className="font-mono" style={{ fontSize: 24, fontWeight: 800, color: sort === 'speed' ? 'var(--teal)' : 'var(--ink)' }}>
                       {sort === 'speed'
                         ? row.totalTimeSec > 0
                           ? formatTime(row.totalTimeSec)
@@ -219,7 +219,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
               {entries.map((row, idx) => {
                 const isMe = student?.id === row.studentId;
                 return (
-                  <tr key={row.studentId} style={isMe ? { background: '#edf8f2' } : undefined}>
+                  <tr key={row.studentId} style={isMe ? { background: 'var(--row-me-bg)' } : undefined}>
                     <td className="font-mono" style={{ fontWeight: 800 }}>#{idx + 1}</td>
                     <td>
                       <strong>{row.name}</strong>{' '}
@@ -229,7 +229,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                     <td className="font-mono" style={{ fontWeight: 800, color: 'var(--ink)' }}>
                       {row.score.toLocaleString()}
                     </td>
-                    <td className="font-mono" style={{ color: '#1A6B8A', fontWeight: 700 }}>
+                    <td className="font-mono" style={{ color: 'var(--teal)', fontWeight: 700 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <Clock size={13} /> {row.totalTimeSec > 0 ? formatTime(row.totalTimeSec) : '—'}
                       </span>

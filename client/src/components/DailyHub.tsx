@@ -78,7 +78,7 @@ export const DailyHub: React.FC<DailyHubProps> = ({
       </div>}
     </div>
     <div className={'shelf count-'+daily.cards.length}>
-      {daily.cards.map(card=><article className="cover" key={card.id}>
+      {daily.cards.map(card=><article className="cover" data-puzzle={card.id} key={card.id}>
         <div className="engraving"><EditionArt id={card.id}/></div>
         <div className="story">
           <div className="story-kicker"><span style={{color:card.accent}}>{card.badge}</span><span>{card.estTime}</span></div>

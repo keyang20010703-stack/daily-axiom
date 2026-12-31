@@ -190,7 +190,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
     return (
       <div style={{ minHeight: 'calc(100vh - 76px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
         <div className="paper-card anim-pop" style={{ maxWidth: 420, width: '100%', padding: 30, textAlign: 'center', borderTop: '4px solid var(--ink)' }}>
-          <div style={{ width: 50, height: 50, borderRadius: 12, background: 'var(--ink)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
+          <div style={{ width: 50, height: 50, borderRadius: 12, background: 'var(--btn-ink-bg)', color: 'var(--btn-ink-fg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
             <ShieldCheck size={26} />
           </div>
           <h1 className="font-serif" style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>
@@ -209,7 +209,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
               onChange={(e) => setPinInput(e.target.value)}
               autoFocus
             />
-            {authErr && <div style={{ color: '#9e262e', fontSize: 13, marginBottom: 10, fontWeight: 600 }}>{authErr}</div>}
+            {authErr && <div style={{ color: 'var(--tint-crimson-fg)', fontSize: 13, marginBottom: 10, fontWeight: 600 }}>{authErr}</div>}
             <button type="submit" className="btn btn-ink" style={{ width: '100%', padding: 12 }}>
               Unlock Teacher Studio
             </button>
@@ -273,9 +273,9 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
           style={{
             padding: '10px 16px',
             marginBottom: 14,
-            background: '#e5f5ee',
-            borderColor: '#1E7F5C',
-            color: '#136145',
+            background: 'var(--tint-emerald-bg)',
+            borderColor: 'var(--tint-emerald-border)',
+            color: 'var(--tint-emerald-fg)',
             fontWeight: 700,
             fontSize: 13,
             display: 'flex',
@@ -433,8 +433,8 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
               </button>
             </div>
 
-            <div className="paper-card" style={{ padding: 20, borderColor: '#ecc0c4' }}>
-              <div style={{ fontWeight: 800, color: '#9e262e', marginBottom: 6 }}>Reset Leaderboards</div>
+            <div className="paper-card" style={{ padding: 20, borderColor: 'var(--tint-crimson-border)' }}>
+              <div style={{ fontWeight: 800, color: 'var(--tint-crimson-fg)', marginBottom: 6 }}>Reset Leaderboards</div>
               <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--ink-soft)' }}>
                 Clear scores & submissions for a fresh week or term (per Year or All Years).
               </p>
@@ -552,7 +552,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                     {selectedPuzzleType === 'equationle' && (
                       <div>
                         <div style={{ color: 'var(--ink-muted)', fontSize: 11, fontWeight: 700 }}>HIDDEN EQUATION ({String(p.length)} TILES)</div>
-                        <div className="font-mono" style={{ fontSize: 22, fontWeight: 800, color: '#1E7F5C', margin: '6px 0 10px' }}>
+                        <div className="font-mono" style={{ fontSize: 22, fontWeight: 800, color: 'var(--emerald)', margin: '6px 0 10px' }}>
                           {String(p.solution)}
                         </div>
                         <div style={{ color: 'var(--ink-soft)' }}>{String(p.hint)}</div>
@@ -563,7 +563,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {((p.prompts as Array<{ tier: string; prompt: string }>) || []).map((pr, i) => (
                           <div key={i} style={{ paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
-                            <strong style={{ color: '#1A6B8A' }}>{i + 1}. [{pr.tier}]</strong> {pr.prompt}
+                            <strong style={{ color: 'var(--teal)' }}>{i + 1}. [{pr.tier}]</strong> {pr.prompt}
                           </div>
                         ))}
                       </div>
@@ -573,9 +573,9 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         {((p.rounds as Array<{ label: string; cards: number[]; target: number; sampleSolution: string }>) || []).map((rd, i) => (
                           <div key={i} style={{ paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
-                            <div style={{ fontWeight: 700, color: '#B8323B' }}>{rd.label} → Target {rd.target}</div>
+                            <div style={{ fontWeight: 700, color: 'var(--crimson)' }}>{rd.label} → Target {rd.target}</div>
                             <div className="font-mono">Cards: [{rd.cards.join(', ')}]</div>
-                            <div className="font-mono" style={{ fontSize: 12, color: '#1E7F5C' }}>
+                            <div className="font-mono" style={{ fontSize: 12, color: 'var(--emerald)' }}>
                               Sample: {rd.sampleSolution}
                             </div>
                           </div>
@@ -585,7 +585,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
 
                     {selectedPuzzleType === 'calcudoku' && (
                       <div>
-                        <div style={{ fontWeight: 700, color: '#6D4C9E', marginBottom: 8 }}>
+                        <div style={{ fontWeight: 700, color: 'var(--plum)', marginBottom: 8 }}>
                           {String(p.size)}×{String(p.size)} Unique-Solution Grid ({((p.cages as unknown[]) || []).length} cages)
                         </div>
                         <pre className="font-mono" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
@@ -596,17 +596,17 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
 
                     {selectedPuzzleType === 'murdoku' && (
                       <div>
-                        <div style={{ fontWeight: 800, color: '#C47A1C', marginBottom: 4 }}>
+                        <div style={{ fontWeight: 800, color: 'var(--ochre)', marginBottom: 4 }}>
                           {String(p.caseTitle)} ({String(p.size)}×{String(p.size)})
                         </div>
                         <div style={{ fontSize: 12, marginBottom: 6 }}>
                           Artifact Room: <strong>{String(p.artifactRoomName)}</strong> ({String(p.artifactName)})
                         </div>
-                        <div style={{ fontSize: 12, color: '#1E7F5C', fontWeight: 700, marginBottom: 4 }}>
+                        <div style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 700, marginBottom: 4 }}>
                           Culprit:{' '}
                           {((p.suspects as Array<{ id: string; name: string }>) || []).find((s) => s.id === p.culpritId)?.name}
                         </div>
-                        <div className="font-mono" style={{ fontSize: 12, color: '#6D4C9E', fontWeight: 700, marginBottom: 6 }}>
+                        <div className="font-mono" style={{ fontSize: 12, color: 'var(--plum)', fontWeight: 700, marginBottom: 6 }}>
                           Vault Code: {String(p.vaultFormula)} = {String(p.vaultAnswer)}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
@@ -742,7 +742,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
-                              style={{ color: '#9e262e' }}
+                              style={{ color: 'var(--tint-crimson-fg)' }}
                               onClick={async () => {
                                 if (!window.confirm(`Remove ${s.name}?`)) return;
                                 await api.deleteStudent(pin, s.id);
@@ -792,7 +792,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                       </div>
                     </div>
                     {krillionAns && (
-                      <div style={{ marginTop: 6, fontSize: 12, color: '#12536b' }}>
+                      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--tint-teal-fg)' }}>
                         Krillion Answers:{' '}
                         {krillionAns.map((a, i) => (
                           <span key={i} className="tag tag-teal" style={{ marginRight: 5 }}>
@@ -802,7 +802,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                       </div>
                     )}
                     {t24Exprs && (
-                      <div style={{ marginTop: 6, fontSize: 12, color: '#9e262e' }}>
+                      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--tint-crimson-fg)' }}>
                         Expressions:{' '}
                         {t24Exprs.map((ex, i) => (
                           <span key={i} className="tag tag-crimson font-mono" style={{ marginRight: 5 }}>

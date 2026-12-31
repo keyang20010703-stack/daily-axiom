@@ -143,7 +143,7 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-outline btn-sm" onClick={handleCopy}>
-            {copied ? <Check size={15} color="#1E7F5C" /> : <Copy size={15} />}
+            {copied ? <Check size={15} color="var(--emerald)" /> : <Copy size={15} />}
             {copied ? 'Copied!' : 'Share Result'}
           </button>
           <button type="button" className="btn btn-ink btn-sm" onClick={onOpenLeaderboard}>

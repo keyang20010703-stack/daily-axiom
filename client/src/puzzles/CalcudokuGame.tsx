@@ -237,10 +237,10 @@ export const CalcudokuGame: React.FC<Props> = ({
           style={{
             display: 'inline-grid',
             gridTemplateColumns: `repeat(${n}, ${cellWidth})`,
-            border: '3px solid var(--ink)',
+            border: '3px solid var(--border-strong)',
             borderRadius: 6,
             overflow: 'hidden',
-            background: '#ffffff',
+            background: 'var(--calc-board-bg)',
           }}
         >
           {board.map((row, r) =>
@@ -270,17 +270,17 @@ export const CalcudokuGame: React.FC<Props> = ({
                     padding: 0,
                     cursor: 'pointer',
                     background: isSel
-                      ? '#d5c6f5'
+                      ? 'var(--calc-sel-bg)'
                       : isWrong
-                        ? '#fae9eb'
+                        ? 'var(--calc-wrong-bg)'
                         : isGiven
-                          ? '#e8e4dc'
-                          : selected && cellToCage[selected[0]][selected[1]]===cid ? '#ede5fb' : selected && (selected[0]===r||selected[1]===c)?'#f7f3ff':'#ffffff',
-                    borderTop: topWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
-                    borderLeft: leftWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
-                    borderRight: rightWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
-                    borderBottom: bottomWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
-                    color: isWrong ? '#b8323b' : isGiven ? '#41424a' : '#553a92',
+                          ? 'var(--calc-given-bg)'
+                          : selected && cellToCage[selected[0]][selected[1]]===cid ? 'var(--calc-cage-bg)' : selected && (selected[0]===r||selected[1]===c)?'var(--calc-line-bg)':'var(--calc-cell-bg)',
+                    borderTop: topWall ? '2.5px solid var(--border-strong)' : '1px dashed var(--calc-inner-border)',
+                    borderLeft: leftWall ? '2.5px solid var(--border-strong)' : '1px dashed var(--calc-inner-border)',
+                    borderRight: rightWall ? '2.5px solid var(--border-strong)' : '1px dashed var(--calc-inner-border)',
+                    borderBottom: bottomWall ? '2.5px solid var(--border-strong)' : '1px dashed var(--calc-inner-border)',
+                    color: isWrong ? 'var(--crimson)' : isGiven ? 'var(--calc-given-fg)' : 'var(--calc-val-fg)',
                   }}
                 >
                   {labelCell[`${r},${c}`] && (
@@ -292,7 +292,7 @@ export const CalcudokuGame: React.FC<Props> = ({
                         left: 5,
                         fontSize: 'clamp(10px,3.6cqw,13px)',
                         fontWeight: 800,
-                        color: '#6D4C9E',
+                        color: 'var(--calc-label-fg)',
                       }}
                     >
                       {labelCell[`${r},${c}`]}
@@ -323,7 +323,7 @@ export const CalcudokuGame: React.FC<Props> = ({
         </div>
 
         {feedback && (
-          <div style={{ marginTop: 14, fontSize: 13, fontWeight: 700, color: '#6D4C9E' }}>
+          <div style={{ marginTop: 14, fontSize: 13, fontWeight: 700, color: 'var(--plum)' }}>
             {feedback}
           </div>
         )}

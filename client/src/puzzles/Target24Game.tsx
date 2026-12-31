@@ -196,8 +196,8 @@ export const Target24Game: React.FC<Props> = ({
               className="paper-card"
               style={{
                 padding: '10px 12px',
-                borderColor: done ? '#1E7F5C' : active ? '#B8323B' : 'var(--border)',
-                background: done ? '#e5f5ee' : '#ffffff',
+                borderColor: done ? 'var(--emerald)' : active ? 'var(--crimson)' : 'var(--border)',
+                background: done ? 'var(--tint-emerald-bg)' : 'var(--card)',
                 fontSize: 12,
                 fontWeight: 700,
                 display: 'flex',
@@ -220,7 +220,7 @@ export const Target24Game: React.FC<Props> = ({
             <div style={{ fontSize: 13, color: 'var(--ink-muted)', fontWeight: 700, letterSpacing: '0.08em' }}>
               TARGET NUMBER
             </div>
-            <div className="font-serif" style={{ fontSize: 54, fontWeight: 800, color: '#B8323B', lineHeight: 1.05 }}>
+            <div className="font-serif" style={{ fontSize: 54, fontWeight: 800, color: 'var(--crimson)', lineHeight: 1.05 }}>
               {round.target}
             </div>
           </div>
@@ -247,13 +247,13 @@ export const Target24Game: React.FC<Props> = ({
                   style={{
                     height: 104,
                     borderRadius: 14,
-                    border: used ? '2px dashed var(--border)' : '2px solid var(--ink)',
-                    background: used ? 'var(--paper)' : '#ffffff',
+                    border: used ? '2px dashed var(--border)' : '2px solid var(--border-strong)',
+                    background: used ? 'var(--paper)' : 'var(--t24-card-bg)',
                     color: used ? 'var(--ink-muted)' : 'var(--ink)',
                     fontSize: 34,
                     fontWeight: 800,
                     cursor: used || typedMode ? 'default' : 'pointer',
-                    boxShadow: used ? 'none' : '0 4px 0 var(--ink)',
+                    boxShadow: used ? 'none' : '0 4px 0 var(--t24-card-shadow)',
                     transition: 'transform 0.12s ease',
                   }}
                 >
@@ -359,9 +359,9 @@ export const Target24Game: React.FC<Props> = ({
                 marginBottom: 14,
                 padding: '10px 14px',
                 borderRadius: 10,
-                background: '#fdf3dc',
-                border: '1px solid #f3d696',
-                color: '#7c5008',
+                background: 'var(--tint-amber-bg)',
+                border: '1px solid var(--tint-amber-border)',
+                color: 'var(--tint-amber-fg)',
                 fontSize: 13,
                 fontWeight: 600,
               }}
@@ -372,7 +372,7 @@ export const Target24Game: React.FC<Props> = ({
           )}
 
           {error && (
-            <div style={{ marginBottom: 14, textAlign: 'center', color: '#9e262e', fontSize: 13, fontWeight: 700 }}>
+            <div style={{ marginBottom: 14, textAlign: 'center', color: 'var(--tint-crimson-fg)', fontSize: 13, fontWeight: 700 }}>
               {error}
             </div>
           )}

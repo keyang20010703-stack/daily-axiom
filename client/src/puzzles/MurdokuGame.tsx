@@ -253,14 +253,14 @@ export const MurdokuGame: React.FC<Props> = ({
   };
 
   const tagStyle = (tag: string): React.CSSProperties => {
-    if (tag === 'MATH') return { background: '#efe8fa', color: '#5b3a8c', borderColor: '#d4c1f0' };
-    if (tag === 'ROOM') return { background: '#fdf3dc', color: '#9a660c', borderColor: '#f3d696' };
-    if (tag === 'SPATIAL') return { background: '#e4f1f6', color: '#12536b', borderColor: '#b5d7e4' };
-    return { background: '#f1efe9', color: '#4c566a', borderColor: '#dcd5c6' };
+    if (tag === 'MATH') return { background: 'var(--tint-plum-bg)', color: 'var(--tint-plum-fg)', borderColor: 'var(--tint-plum-border)' };
+    if (tag === 'ROOM') return { background: 'var(--tint-amber-bg)', color: 'var(--tint-amber-fg)', borderColor: 'var(--tint-amber-border)' };
+    if (tag === 'SPATIAL') return { background: 'var(--tint-teal-bg)', color: 'var(--tint-teal-fg)', borderColor: 'var(--tint-teal-border)' };
+    return { background: 'var(--tint-neutral-bg)', color: 'var(--tint-neutral-fg)', borderColor: 'var(--tint-neutral-border)' };
   };
 
   return (
-    <div style={{ background: 'linear-gradient(180deg, #f5efe3 0%, #faf8f3 100%)', minHeight: 'calc(100vh - 66px)' }}>
+    <div style={{ background: 'var(--murdoku-stage-bg)', minHeight: 'calc(100vh - 66px)' }}>
       <div className="container" style={{ maxWidth: 1120 }}>
         {/* Case Dossier Masthead */}
         <div
@@ -269,7 +269,7 @@ export const MurdokuGame: React.FC<Props> = ({
             padding: '16px 22px',
             marginBottom: 18,
             borderTop: '5px solid #C47A1C',
-            background: '#fffdf8',
+            background: 'var(--murdoku-card-bg)',
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'space-between',
@@ -287,7 +287,7 @@ export const MurdokuGame: React.FC<Props> = ({
                   Case File: {puzzle.caseTitle}
                 </span>
                 <span className="tag tag-amber">Year {student.yearLevel} • {n}×{n} Manor</span>
-                <span className="tag" style={{ background: '#efe8fa', color: '#5b3a8c', borderColor: '#d4c1f0' }}>
+                <span className="tag" style={{ background: 'var(--tint-plum-bg)', color: 'var(--tint-plum-fg)', borderColor: 'var(--tint-plum-border)' }}>
                   <Calculator size={11} /> Maths Logic
                 </span>
               </div>
@@ -302,7 +302,7 @@ export const MurdokuGame: React.FC<Props> = ({
         {/* Main Detective Desk: Left Manor Blueprint + Right Clues & Vault Lock */}
         <div className="case-layout" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(320px, 1fr)', gap: 18, alignItems: 'start' }}>
           {/* LEFT: Suspect Portrait Cards + Rich Victorian Floor Plan */}
-          <div className="paper-card" style={{ padding: 20, background: '#fffefb' }}>
+          <div className="paper-card" style={{ padding: 20, background: 'var(--murdoku-board-card-bg)' }}>
             {/* Suspect Portrait Dossier Strip */}
             <div style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -332,9 +332,9 @@ export const MurdokuGame: React.FC<Props> = ({
                         borderRadius: 12,
                         cursor: 'pointer',
                         textAlign: 'left',
-                        background: active ? `${s.color}18` : pos ? '#f3faf6' : '#ffffff',
+                        background: active ? `${s.color}24` : pos ? 'var(--murdoku-guest-placed-bg)' : 'var(--card)',
                         border: `2px solid ${
-                          hasConflict ? '#b8323b' : active ? s.color : pos ? '#1E7F5C' : 'var(--border)'
+                          hasConflict ? 'var(--crimson)' : active ? s.color : pos ? 'var(--emerald)' : 'var(--border)'
                         }`,
                         boxShadow: active ? `0 3px 10px ${s.color}28` : 'none',
                         transition: 'all 0.14s ease',
@@ -345,7 +345,7 @@ export const MurdokuGame: React.FC<Props> = ({
                         <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {s.name}
                         </div>
-                        <div style={{ fontSize: 10.5, color: pos ? '#1E7F5C' : 'var(--ink-muted)', fontWeight: 700 }}>
+                        <div style={{ fontSize: 10.5, color: pos ? 'var(--emerald)' : 'var(--ink-muted)', fontWeight: 700 }}>
                           {pos ? `At ${colLetters[pos.col]}${pos.row + 1} ✓` : s.role}
                         </div>
                       </div>
@@ -366,9 +366,9 @@ export const MurdokuGame: React.FC<Props> = ({
                     cursor: 'pointer',
                     fontWeight: 800,
                     fontSize: 13,
-                    background: selectedTool === 'X' ? 'var(--ink)' : 'var(--paper)',
-                    color: selectedTool === 'X' ? '#ffffff' : 'var(--ink)',
-                    border: `2px solid ${selectedTool === 'X' ? 'var(--ink)' : 'var(--border)'}`,
+                    background: selectedTool === 'X' ? 'var(--btn-ink-bg)' : 'var(--paper-alt)',
+                    color: selectedTool === 'X' ? 'var(--btn-ink-fg)' : 'var(--ink)',
+                    border: `2px solid ${selectedTool === 'X' ? 'var(--btn-ink-bg)' : 'var(--border)'}`,
                   }}
                 >
                   <X size={16} /> Mark ×
@@ -384,12 +384,12 @@ export const MurdokuGame: React.FC<Props> = ({
                 alignItems: 'center',
                 padding: '7px 12px',
                 borderRadius: 9,
-                background: '#f5efe3',
-                border: '1px solid #e2d8c5',
+                background: 'var(--murdoku-strip-bg)',
+                border: '1px solid var(--murdoku-strip-border)',
                 marginBottom: 12,
                 fontSize: 11.5,
                 fontWeight: 700,
-                color: '#5c4b32',
+                color: 'var(--murdoku-strip-fg)',
                 flexWrap: 'wrap',
                 gap: 6,
               }}
@@ -409,7 +409,7 @@ export const MurdokuGame: React.FC<Props> = ({
                 <div style={{ display: 'grid', gridTemplateColumns: `30px repeat(${n}, ${cellPx}px)`, marginBottom: 5 }}>
                   <div />
                   {colLetters.map((L, idx) => (
-                    <div key={L} className="font-mono" style={{ fontSize: 12, fontWeight: 800, color: '#5c4b32' }}>
+                    <div key={L} className="font-mono" style={{ fontSize: 12, fontWeight: 800, color: 'var(--murdoku-strip-fg)' }}>
                       {L} <span style={{ opacity: 0.65 }}>({idx + 1})</span>
                     </div>
                   ))}
@@ -422,7 +422,7 @@ export const MurdokuGame: React.FC<Props> = ({
                       <div
                         key={i}
                         className="font-mono"
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, color: '#5c4b32' }}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, color: 'var(--murdoku-strip-fg)' }}
                       >
                         {i + 1}
                       </div>
@@ -617,7 +617,7 @@ export const MurdokuGame: React.FC<Props> = ({
             {/* Bottom Controls: Clear Board */}
             <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--ink-muted)' }}>
               <span>
-                Artifact Room: <strong style={{ color: '#9e262e' }}>{puzzle.artifactRoomName}</strong> ({puzzle.artifactName})
+                Artifact Room: <strong style={{ color: 'var(--tint-crimson-fg)' }}>{puzzle.artifactRoomName}</strong> ({puzzle.artifactName})
               </span>
               <button
                 type="button"
@@ -637,7 +637,7 @@ export const MurdokuGame: React.FC<Props> = ({
           {/* RIGHT: Detective Math Clues Notebook + Algebraic Case Lock Finale */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Clues Notebook */}
-            <div className="paper-card" style={{ padding: 20, background: '#fffdf8' }}>
+            <div className="paper-card" style={{ padding: 20, background: 'var(--murdoku-card-bg)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <h3 className="font-serif" style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>
                   Case Clues
@@ -666,7 +666,7 @@ export const MurdokuGame: React.FC<Props> = ({
                         padding: '10px 12px',
                         borderRadius: 10,
                         border: '1px solid var(--border)',
-                        background: checked ? 'var(--paper-alt)' : '#ffffff',
+                        background: checked ? 'var(--paper-alt)' : 'var(--murdoku-clue-bg)',
                         color: checked ? 'var(--ink-muted)' : 'var(--ink)',
                         textDecoration: checked ? 'line-through' : 'none',
                         fontSize: 13.5,
@@ -701,8 +701,8 @@ export const MurdokuGame: React.FC<Props> = ({
               className="paper-card"
               style={{
                 padding: 20,
-                background: '#fffcf4',
-                borderColor: '#e2cba2',
+                background: 'var(--murdoku-vault-bg)',
+                borderColor: 'var(--murdoku-vault-border)',
                 borderTop: '4px solid #C47A1C',
               }}
             >
@@ -744,11 +744,11 @@ export const MurdokuGame: React.FC<Props> = ({
                     marginBottom: 14,
                     padding: '12px 14px',
                     borderRadius: 10,
-                    background: '#f5efe3',
-                    border: '1px solid #e2d4bc',
+                    background: 'var(--murdoku-vault-box-bg)',
+                    border: '1px solid var(--murdoku-vault-box-border)',
                   }}
                 >
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#5b3a8c', marginBottom: 4 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: 'var(--murdoku-formula-fg)', marginBottom: 4 }}>
                     2. Algebraic Evidence Lock Code
                   </label>
                   <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginBottom: 8 }}>
@@ -765,11 +765,11 @@ export const MurdokuGame: React.FC<Props> = ({
                       style={{
                         padding: '8px 12px',
                         borderRadius: 8,
-                        background: '#ffffff',
-                        border: '1.5px solid #d4c1f0',
+                        background: 'var(--murdoku-formula-bg)',
+                        border: '1.5px solid var(--murdoku-formula-border)',
                         fontWeight: 800,
                         fontSize: 15,
-                        color: '#5b3a8c',
+                        color: 'var(--murdoku-formula-fg)',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -797,8 +797,8 @@ export const MurdokuGame: React.FC<Props> = ({
                     marginBottom: 12,
                     padding: '9px 12px',
                     borderRadius: 9,
-                    background: '#fae9eb',
-                    color: '#9e262e',
+                    background: 'var(--tint-crimson-bg)',
+                    color: 'var(--tint-crimson-fg)',
                     fontSize: 12.5,
                     fontWeight: 700,
                   }}

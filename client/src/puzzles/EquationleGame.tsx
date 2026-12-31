@@ -167,8 +167,8 @@ export const EquationleGame: React.FC<Props> = ({
   const tileStyle = (state?: TileState): React.CSSProperties => {
     if (state === 'correct') return { background: '#1E7F5C', borderColor: '#1E7F5C', color: '#fff' };
     if (state === 'present') return { background: '#D99B26', borderColor: '#D99B26', color: '#241c10' };
-    if (state === 'absent') return { background: '#5E6878', borderColor: '#5E6878', color: '#fff' };
-    return { background: '#ffffff', borderColor: '#D5CEC0', color: 'var(--ink)' };
+    if (state === 'absent') return { background: 'var(--eq-absent-bg)', borderColor: 'var(--eq-absent-bg)', color: '#fff' };
+    return { background: 'var(--eq-empty-bg)', borderColor: 'var(--eq-empty-border)', color: 'var(--ink)' };
   };
 
   const shareGrid = rows
@@ -230,9 +230,9 @@ export const EquationleGame: React.FC<Props> = ({
           style={{
             padding: '10px 14px',
             marginBottom: 14,
-            background: '#fdf3dc',
-            borderColor: '#f3d696',
-            color: '#7c5008',
+            background: 'var(--tint-amber-bg)',
+            borderColor: 'var(--tint-amber-border)',
+            color: 'var(--tint-amber-fg)',
             fontSize: 13,
             fontWeight: 600,
           }}
@@ -301,7 +301,7 @@ export const EquationleGame: React.FC<Props> = ({
             style={{
               marginTop: 14,
               textAlign: 'center',
-              color: '#9e262e',
+              color: 'var(--tint-crimson-fg)',
               fontSize: 13,
               fontWeight: 700,
             }}

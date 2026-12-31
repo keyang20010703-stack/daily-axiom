@@ -252,14 +252,7 @@ export const KrillionGame: React.FC<Props> = ({
   const currentPrompt = puzzle.prompts[stepIdx];
 
   // Full-page atmospheric ocean backdrop smoothly deepens as you descend!
-  const pageBg =
-    totalDepth < 700
-      ? 'linear-gradient(180deg, #e7f6fa 0%, #f3f8fa 45%, #faf8f3 100%)'
-      : totalDepth < 1500
-        ? 'linear-gradient(180deg, #d7edf5 0%, #edf4f8 50%, #faf8f3 100%)'
-        : totalDepth < 2500
-          ? 'linear-gradient(180deg, #102a43 0%, #1c3d5a 32%, #eef2f6 100%)'
-          : 'linear-gradient(180deg, #071628 0%, #0f2942 36%, #e7edf4 100%)';
+  const depthTier = totalDepth < 700 ? 0 : totalDepth < 1500 ? 1 : totalDepth < 2500 ? 2 : 3;
 
   const shareBars = logs
     .map((l) => (l.depth >= 750 ? '🌊' : l.depth >= 500 ? '🔵' : l.valid ? '🩵' : '⚪'))
@@ -276,7 +269,7 @@ export const KrillionGame: React.FC<Props> = ({
     }));
 
   return (
-    <div style={{ background: pageBg, minHeight: 'calc(100vh - 66px)', transition: 'background 1.1s ease' }}>
+    <div className="krillion-stage" data-depth-tier={depthTier}>
       <div className="container" style={{ maxWidth: 880 }}>
         {/* Header Bar */}
         <div
@@ -290,7 +283,7 @@ export const KrillionGame: React.FC<Props> = ({
             alignItems: 'center',
             gap: 10,
             borderTop: '4px solid #1A6B8A',
-            background: 'rgba(255, 255, 255, 0.94)',
+            background: 'var(--krillion-card-bg)',
             backdropFilter: 'blur(8px)',
           }}
         >
@@ -315,7 +308,7 @@ export const KrillionGame: React.FC<Props> = ({
               onClick={() => setMuted(diveSfx.toggleMute())}
               title={muted ? 'Unmute Ocean SFX' : 'Mute Ocean SFX'}
             >
-              {muted ? <VolumeX size={14} /> : <Volume2 size={14} color="#1A6B8A" />}
+              {muted ? <VolumeX size={14} /> : <Volume2 size={14} color="var(--teal)" />}
             </button>
             <span className="tag tag-teal font-mono" style={{ fontSize: 13 }}>
               <Waves size={13} /> {totalDepth.toLocaleString()}m
@@ -348,8 +341,8 @@ export const KrillionGame: React.FC<Props> = ({
             style={{
               padding: '24px 26px',
               marginBottom: 18,
-              background: 'rgba(255, 255, 255, 0.96)',
-              boxShadow: '0 8px 28px rgba(10, 35, 62, 0.12)',
+              background: 'var(--krillion-card-bg)',
+              boxShadow: '0 8px 28px rgba(10, 35, 62, 0.14)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
@@ -369,11 +362,11 @@ export const KrillionGame: React.FC<Props> = ({
                         background:
                           i < logs.length
                             ? logs[i].valid
-                              ? '#1A6B8A'
-                              : '#cbd5e1'
+                              ? 'var(--teal)'
+                              : 'var(--krillion-dot-skip)'
                             : i === stepIdx
-                              ? '#D99B26'
-                              : '#e2e8f0',
+                              ? 'var(--amber)'
+                              : 'var(--krillion-dot-idle)',
                       }}
                     />
                   ))}
@@ -425,8 +418,8 @@ export const KrillionGame: React.FC<Props> = ({
                     style={{
                       padding: '9px 12px',
                       borderRadius: 9,
-                      background: '#fae9eb',
-                      color: '#9e262e',
+                      background: 'var(--tint-crimson-bg)',
+                      color: 'var(--tint-crimson-fg)',
                       fontSize: 13,
                       fontWeight: 600,
                       display: 'flex',
@@ -453,23 +446,23 @@ export const KrillionGame: React.FC<Props> = ({
                   borderRadius: 12,
                   background:
                     lastResult.valid && lastResult.peerMatches === 0
-                      ? 'linear-gradient(135deg, #fffbeb, #e4f1f6)'
+                      ? 'var(--krillion-unique-bg)'
                       : lastResult.valid
-                        ? '#e4f1f6'
+                        ? 'var(--krillion-valid-bg)'
                         : 'var(--paper-alt)',
                   border: `1.5px solid ${
                     lastResult.valid && lastResult.peerMatches === 0
-                      ? '#D99B26'
+                      ? 'var(--amber)'
                       : lastResult.valid
-                        ? '#1A6B8A'
+                        ? 'var(--teal)'
                         : 'var(--border)'
                   }`,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, color: '#12536b', fontSize: 15, flexWrap: 'wrap' }}>
-                      {lastResult.valid ? <CheckCircle2 size={18} color="#1E7F5C" /> : null}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, color: 'var(--tint-teal-fg)', fontSize: 15, flexWrap: 'wrap' }}>
+                      {lastResult.valid ? <CheckCircle2 size={18} color="var(--emerald)" /> : null}
                       <span>{lastResult.rarityLabel}</span>
                       {lastResult.valid && lastResult.peerMatches === 0 && (
                         <span className="tag tag-amber">
@@ -486,7 +479,7 @@ export const KrillionGame: React.FC<Props> = ({
                       )}
                     </div>
                   </div>
-                  <div className="font-mono" style={{ fontSize: 30, fontWeight: 800, color: '#1A6B8A' }}>
+                  <div className="font-mono" style={{ fontSize: 30, fontWeight: 800, color: 'var(--teal)' }}>
                     +{lastResult.depth}m
                   </div>
                 </div>
@@ -508,7 +501,7 @@ export const KrillionGame: React.FC<Props> = ({
 
         {/* Expedition Log */}
         {logs.length > 0 && (
-          <div className="paper-card" style={{ padding: 18, background: 'rgba(255,255,255,0.94)' }}>
+          <div className="paper-card" style={{ padding: 18, background: 'var(--krillion-card-bg)' }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)', marginBottom: 10, letterSpacing: '0.05em' }}>
               EXPEDITION DEPTH LOG
             </div>
@@ -532,7 +525,7 @@ export const KrillionGame: React.FC<Props> = ({
                     <strong className="font-mono">{l.answer}</strong>{' '}
                     <span style={{ color: 'var(--ink-muted)' }}>({l.rarityLabel})</span>
                   </div>
-                  <span className="font-mono" style={{ fontWeight: 800, color: '#1A6B8A' }}>
+                  <span className="font-mono" style={{ fontWeight: 800, color: 'var(--teal)' }}>
                     +{l.depth}m
                   </span>
                 </div>

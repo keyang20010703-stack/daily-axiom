@@ -27,6 +27,8 @@ export interface AdminSettings extends PublicSettings {
 export interface BootstrapData {
   settings: PublicSettings;
   todayDate: string;
+  minArchiveDate?: string;
+  maxArchiveDays?: number;
   puzzleTypes: PuzzleType[];
   puzzleMeta: Record<PuzzleType, PuzzleMeta>;
 }
@@ -66,11 +68,20 @@ export interface DailyCard extends PuzzleMeta {
   topScoreRecord: { name: string; score: number } | null;
 }
 
+export interface DailyCuriosity {
+  id: string;
+  q: string;
+  a: string;
+  yearTag?: string;
+}
+
 export interface DailyOverview {
   date: string;
   todayDate: string;
+  minArchiveDate?: string;
   isArchive: boolean;
   yearLevel: YearLevel;
+  curiosity?: DailyCuriosity;
   cards: DailyCard[];
 }
 
@@ -111,6 +122,7 @@ export interface KrillionPrompt {
   id: string;
   tier: string;
   family: string;
+  isShortAnswer?: boolean;
   prompt: string;
   placeholder: string;
   hint: string;
@@ -223,12 +235,39 @@ export interface MurdokuPuzzle {
   isCustom?: boolean;
 }
 
+export interface BankCounter {
+  total: number;
+  used: number;
+  remaining: number;
+  lowAlert: boolean;
+}
+
+export interface BankAlertItem {
+  key: string;
+  yearLevel: number;
+  puzzleType: string;
+  title: string;
+  remaining: number;
+  total: number;
+}
+
+export interface BankStatus {
+  threshold: number;
+  hasLowAlert: boolean;
+  alerts: BankAlertItem[];
+  byGame: Record<YearLevel, Record<PuzzleType, BankCounter>>;
+  curiosity: BankCounter;
+}
+
 export interface AdminOverview {
   date: string;
   todayDate: string;
+  minArchiveDate?: string;
   settings: AdminSettings;
   puzzleMeta: Record<PuzzleType, PuzzleMeta>;
   previews: Record<PuzzleType, Record<YearLevel, Record<string, unknown>>>;
+  curiosity?: DailyCuriosity;
+  bankStatus?: BankStatus;
   students: Student[];
   recentSubmissions: SubmissionRecord[];
 }

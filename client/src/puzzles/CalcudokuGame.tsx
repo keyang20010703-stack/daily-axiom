@@ -192,7 +192,7 @@ export const CalcudokuGame: React.FC<Props> = ({
     }
   };
 
-  const shareText = `THE DAILY AXIOM • Calcudoku ${n}×${n} (${date})\nYear ${student.yearLevel} • Solved in ⏱ ${formatTime(elapsedSec)} • Score: ${finished?.score ?? 0}\n🟪🟪🟪🟪`;
+  const shareText = `Maths Daily • Calcudoku ${n}×${n} (${date})\nYear ${student.yearLevel} • Solved in ⏱ ${formatTime(elapsedSec)} • Score: ${finished?.score ?? 0}\n🟪🟪🟪🟪`;
 
   const cellPx = n === 4 ? 82 : n === 5 ? 70 : 62;
   const cellWidth='min('+cellPx+'px, calc((100cqw - 8px) / '+n+'))';

@@ -26,7 +26,7 @@ async function req<T>(url: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   bootstrap: () => req<BootstrapData>('/api/bootstrap'),
 
-  signIn: (payload: { name: string; yearLevel: YearLevel; className: string; forceRandom?: boolean }) =>
+  signIn: (payload: { name: string; yearLevel: YearLevel; forceRandom?: boolean }) =>
     req<{ student: Student }>('/api/students/signin', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -63,6 +63,7 @@ export const api = {
       rarityLabel: string;
       peerMatches: number;
       totalPeers: number;
+      aiVerified?: boolean;
     }>('/api/puzzle/krillion/check', {
       method: 'POST',
       body: JSON.stringify(payload),

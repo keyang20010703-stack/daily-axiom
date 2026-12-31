@@ -240,7 +240,7 @@ export const MurdokuGame: React.FC<Props> = ({
     }
   };
 
-  const shareText = `THE DAILY AXIOM • Murdoku Math Mystery (${date})\nCase: "${puzzle.caseTitle}" (Year ${student.yearLevel})\nSolved in ⏱ ${formatTime(elapsedSec)} • Score: ${finished?.score ?? 0} 🔍🗝️`;
+  const shareText = `Maths Daily • Murdoku Mystery (${date})\nCase: "${puzzle.caseTitle}" (Year ${student.yearLevel})\nSolved in ⏱ ${formatTime(elapsedSec)} • Score: ${finished?.score ?? 0} 🔍🗝️`;
 
   const cellPx = n === 4 ? 104 : n === 5 ? 90 : 80;
 

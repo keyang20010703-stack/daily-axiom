@@ -15,6 +15,8 @@ import {
   Lock,
   CheckCircle2,
   Calendar,
+  AlertTriangle,
+  Database,
 } from 'lucide-react';
 import { api, formatTime } from '../api';
 import type { AdminOverview, AdminSettings, PuzzleType, YearLevel } from '../types';
@@ -172,15 +174,15 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
 
   const exportCsv = () => {
     if (!data) return;
-    const header = 'Name,Year,Class,TotalScore,PuzzlesSolved,DailyStreak';
+    const header = 'Name,Year,TotalScore,PuzzlesSolved,DailyStreak';
     const rows = data.students.map((s) =>
-      [`"${s.name.replace(/"/g, '""')}"`, `Year ${s.yearLevel}`, s.className, s.totalScore, s.solvedCount, s.streak].join(',')
+      [`"${s.name.replace(/"/g, '""')}"`, `Year ${s.yearLevel}`, s.totalScore, s.solvedCount, s.streak].join(',')
     );
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `daily-axiom-students-${selectedDate}.csv`;
+    a.download = `maths-daily-students-${selectedDate}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -267,6 +269,37 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
         </div>
       </div>
 
+      {/* Low Question Bank Alert Banner (< 5 days remaining) */}
+      {data.bankStatus?.hasLowAlert && (
+        <div
+          role="alert"
+          className="paper-card anim-pop"
+          style={{
+            padding: '14px 18px',
+            marginBottom: 16,
+            background: 'var(--tint-crimson-bg)',
+            borderColor: 'var(--tint-crimson-border)',
+            color: 'var(--tint-crimson-fg)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 12,
+          }}
+        >
+          <AlertTriangle size={22} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>
+              Low Question Bank Warning (Fewer than {data.bankStatus.threshold} Days Left)
+            </div>
+            <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+              The following non-repeating puzzle banks are running low and need new questions soon:{' '}
+              <strong>
+                {data.bankStatus.alerts.map((a) => `${a.title} (${a.remaining}d left)`).join(' • ')}
+              </strong>
+            </div>
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div
           className="paper-card anim-pop"
@@ -316,6 +349,11 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
               {Object.values(data.puzzleMeta).map((pm) => {
                 const enabled = draft.enabledPuzzles.includes(pm.id);
+                const bankY7 = data.bankStatus?.byGame?.[7]?.[pm.id];
+                const bankY8 = data.bankStatus?.byGame?.[8]?.[pm.id];
+                const bankY9 = data.bankStatus?.byGame?.[9]?.[pm.id];
+                const minRem = Math.min(bankY7?.remaining ?? 99, bankY8?.remaining ?? 99, bankY9?.remaining ?? 99);
+                const low = minRem < (data.bankStatus?.threshold ?? 5);
                 return (
                   <label
                     key={pm.id}
@@ -325,21 +363,33 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                       justifyContent: 'space-between',
                       padding: '12px 14px',
                       borderRadius: 12,
-                      border: `1.5px solid ${enabled ? pm.accent : 'var(--border)'}`,
-                      background: enabled ? `${pm.accent}10` : 'var(--paper)',
+                      border: `1.5px solid ${low ? 'var(--crimson)' : enabled ? pm.accent : 'var(--border)'}`,
+                      background: low ? 'var(--tint-crimson-bg)' : enabled ? `${pm.accent}10` : 'var(--paper)',
                       cursor: 'pointer',
+                      gap: 10,
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: 15, color: enabled ? pm.accent : 'var(--ink)' }}>
-                        {pm.title}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: 15, color: enabled ? pm.accent : 'var(--ink)' }}>
+                          {pm.title}
+                        </span>
+                        {low ? (
+                          <span className="tag tag-crimson">
+                            <AlertTriangle size={11} /> Low Bank ({minRem}d left)
+                          </span>
+                        ) : bankY7 ? (
+                          <span className="tag tag-emerald">
+                            <Database size={11} /> Y7:{bankY7.remaining}d · Y8:{bankY8?.remaining}d · Y9:{bankY9?.remaining}d
+                          </span>
+                        ) : null}
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{pm.tagline}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>{pm.tagline}</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={enabled}
-                      style={{ width: 19, height: 19, accentColor: pm.accent }}
+                      style={{ width: 19, height: 19, accentColor: pm.accent, flexShrink: 0 }}
                       onChange={() => {
                         const next = enabled
                           ? draft.enabledPuzzles.filter((x) => x !== pm.id)
@@ -351,6 +401,30 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                 );
               })}
             </div>
+
+            {data.bankStatus?.curiosity && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  background: 'var(--paper)',
+                  border: '1px solid var(--border)',
+                  fontSize: 12.5,
+                  marginBottom: 14,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <span>
+                  <strong>Daily Maths Curiosity Bank</strong> (zero-repeat queue)
+                </span>
+                <span className={`tag ${data.bankStatus.curiosity.lowAlert ? 'tag-crimson' : 'tag-teal'}`}>
+                  {data.bankStatus.curiosity.remaining} / {data.bankStatus.curiosity.total} days left
+                </span>
+              </div>
+            )}
 
             <button type="button" className="btn btn-emerald" style={{ width: '100%' }} onClick={saveSettings}>
               <Save size={16} /> Save Active Puzzles
@@ -370,7 +444,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                     checked={draft.allowArchive}
                     onChange={(e) => setDraft({ ...draft, allowArchive: e.target.checked })}
                   />
-                  Allow students to browse previous days (Archive Practice, unranked)
+                  Allow students to practice past 3 days (expired puzzles auto-prune)
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
                   <input
@@ -396,12 +470,13 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                 </label>
                 <select
                   className="select"
-                  value={draft.krillionTimerSec}
+                  value={draft.krillionTimerSec || 60}
                   onChange={(e) => setDraft({ ...draft, krillionTimerSec: Number(e.target.value) })}
                 >
-                  <option value={0}>Relaxed (Untimed — Total Speed Tracked)</option>
-                  <option value={45}>45 Seconds per Prompt</option>
-                  <option value={25}>25 Seconds Blitz (Classic Krillion)</option>
+                  <option value={60}>60 Seconds per Prompt (Standard)</option>
+                  <option value={45}>45 Seconds per Prompt (Brisk)</option>
+                  <option value={30}>30 Seconds Blitz</option>
+                  <option value={90}>90 Seconds Extended</option>
                 </select>
               </div>
 
@@ -523,17 +598,28 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
             {([7, 8, 9] as YearLevel[]).map((yr) => {
               const p = data.previews[selectedPuzzleType]?.[yr] as Record<string, unknown>;
               const meta = data.puzzleMeta[selectedPuzzleType];
+              const bankInfo = data.bankStatus?.byGame?.[yr]?.[selectedPuzzleType];
               return (
                 <div key={yr} className="paper-card" style={{ padding: 20, borderTop: `4px solid ${meta.accent}` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
                     <h3 className="font-serif" style={{ margin: 0, fontSize: 21 }}>
                       Year {yr}
                     </h3>
-                    {Boolean(p?.isCustom) ? (
-                      <span className="tag tag-amber">Custom Override</span>
-                    ) : (
-                      <span className="tag tag-emerald">Auto-Generated</span>
-                    )}
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {Boolean(p?.manualLock) || Boolean(p?.isCustom) ? (
+                        <span className="tag tag-amber" title="Manually set — midnight auto-update will NOT overwrite this date">
+                          <Lock size={11} /> Manual Lock
+                        </span>
+                      ) : (
+                        <span className="tag tag-emerald">Auto Midnight Queue</span>
+                      )}
+                      {bankInfo && (
+                        <span className={`tag ${bankInfo.lowAlert ? 'tag-crimson' : 'tag-teal'}`}>
+                          {bankInfo.lowAlert ? <AlertTriangle size={11} /> : null}
+                          {bankInfo.remaining}d left
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Preview Content by Puzzle Type */}
@@ -624,7 +710,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                       style={{ flex: 1 }}
                       onClick={() => handleReroll(yr, selectedPuzzleType)}
                     >
-                      <Dices size={14} /> Re-Roll New
+                      <Dices size={14} /> Next Unused (Lock)
                     </button>
                     {['equationle', 'target24', 'murdoku'].includes(selectedPuzzleType) && (
                       <button
@@ -680,7 +766,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                 <thead>
                   <tr>
                     <th>Student</th>
-                    <th>Year / Class</th>
+                    <th>Year</th>
                     <th>Total Score</th>
                     <th>Solved</th>
                     <th>Streak</th>
@@ -703,7 +789,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                         )}
                       </td>
                       <td>
-                        <span className="tag">Year {s.yearLevel} • {s.className}</span>
+                        <span className="tag">Year {s.yearLevel}</span>
                       </td>
                       <td className="font-mono" style={{ fontWeight: 700 }}>{s.totalScore.toLocaleString()}</td>
                       <td className="font-mono">{s.solvedCount}</td>
@@ -784,7 +870,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                       <div>
-                        <strong>{sub.studentName}</strong> (Year {sub.yearLevel} • {sub.className}) —{' '}
+                        <strong>{sub.studentName}</strong> (Year {sub.yearLevel}) —{' '}
                         <strong>{data.puzzleMeta[sub.puzzleType]?.title}</strong> ({sub.date})
                       </div>
                       <div className="font-mono" style={{ fontWeight: 700 }}>

@@ -1,13 +1,15 @@
-// THE DAILY AXIOM — Deterministic Daily Math & Logic Puzzle Generator + Evaluators
+// Maths Daily — Deterministic Daily Maths & Logic Puzzle Engine + Evaluators
 // Pure ESM module (zero Node-only imports) so Express, Cloudflare Workers, and Client can all share it.
+
+import { validateKrillionAnswer as validateKrillionFromBank, buildKrillionYearBank } from './krillionBank.js';
 
 export const PUZZLE_TYPES = ['equationle', 'krillion', 'target24', 'calcudoku', 'murdoku'];
 
 export const PUZZLE_META = {
   equationle: {
     id: 'equationle',
-    title: 'Equationle',
-    tagline: 'Crack the hidden daily maths equation in 6 tries.',
+    title: 'Numble',
+    tagline: 'Wordle for equations — crack the hidden daily maths equation in 6 tries.',
     badge: 'DEDUCTION',
     accent: '#1E7F5C',
     estTime: '2–4 min',
@@ -15,7 +17,7 @@ export const PUZZLE_META = {
   krillion: {
     id: 'krillion',
     title: 'Math Krillion',
-    tagline: 'No single right answer — dive deeper with a less common answer!',
+    tagline: '5 open-ended maths & concept prompts, 60s each — rarer answers dive deeper!',
     badge: 'OPEN-ENDED • RARITY',
     accent: '#1A6B8A',
     estTime: '3–5 min',
@@ -39,7 +41,7 @@ export const PUZZLE_META = {
   murdoku: {
     id: 'murdoku',
     title: 'Murdoku Mystery',
-    tagline: 'Cozy floor-plan whodunit using spatial & number clues.',
+    tagline: 'Cozy floor-plan whodunit using rich spatial & maths clues.',
     badge: 'LOGIC MYSTERY',
     accent: '#C47A1C',
     estTime: '4–8 min',
@@ -195,136 +197,140 @@ export function safeEvalArithmetic(expr) {
   return res;
 }
 
-// ==================== 1. EQUATIONLE GENERATOR & EVALUATOR ====================
+// ==================== 1. NUMBLE (EQUATIONLE) GENERATOR & EVALUATOR ====================
 
 function buildEquationlePool(yearLevel) {
-  const equations = [];
+  const equations = new Set();
   const targetLen = yearLevel === 7 ? 7 : 8;
 
   if (yearLevel === 7) {
-    // 7-char friendly equations: ab+cd=ef (too long = 8), so a+bc=de, ab+c=de, a*b+c=d, ab/c=d, ab-c=de
-    for (let a = 2; a <= 9; a++) {
-      for (let b = 2; b <= 9; b++) {
-        for (let c = 1; c <= 9; c++) {
-          const r1 = a * b + c;
-          if (r1 >= 10 && r1 <= 99) {
-            const s = `${a}*${b}+${c}=${r1}`;
-            if (s.length === targetLen) equations.push(s);
-          }
-          const r2 = a * b - c;
-          if (r2 >= 10 && r2 <= 99) {
-            const s = `${a}*${b}-${c}=${r2}`;
-            if (s.length === targetLen) equations.push(s);
-          }
-        }
-      }
-    }
-    for (let a = 12; a <= 68; a++) {
-      for (let b = 3; b <= 9; b++) {
-        const s1 = `${a}+${b}=${a + b}`;
-        if (s1.length === targetLen) equations.push(s1);
-        if (a - b >= 10) {
-          const s2 = `${a}-${b}=${a - b}`;
-          if (s2.length === targetLen) equations.push(s2);
-        }
-      }
-    }
-    for (let b = 2; b <= 9; b++) {
-      for (let q = 3; q <= 9; q++) {
-        const a = b * q;
-        for (let c = 1; c <= 9; c++) {
-          if (a >= 10 && a <= 81 && q + c >= 10 && q + c <= 18) {
-            const s = `${a}/${b}+${c}=${q + c}`;
-            if (s.length === targetLen) equations.push(s);
-          }
-        }
-      }
-    }
-  } else if (yearLevel === 8) {
-    // 8-char equations: closely mirrors Y7 but 1 tile longer + BIDMAS / 2-digit ops
+    // ICE-EM Year 7 Challenge: 7-char multi-step order of operations (×/÷ with +/-) & division!
     for (let a = 3; a <= 9; a++) {
       for (let b = 3; b <= 9; b++) {
-        for (let c = 11; c <= 29; c++) {
+        for (let c = 2; c <= 9; c++) {
           const r1 = a * b + c;
-          if (r1 >= 10 && r1 <= 99) {
+          if (r1 >= 12 && r1 <= 99) {
             const s = `${a}*${b}+${c}=${r1}`;
-            if (s.length === targetLen) equations.push(s);
+            if (s.length === targetLen) equations.add(s);
           }
           const r2 = a * b - c;
-          if (r2 >= 10 && r2 <= 99) {
+          if (r2 >= 11 && r2 <= 99) {
             const s = `${a}*${b}-${c}=${r2}`;
-            if (s.length === targetLen) equations.push(s);
+            if (s.length === targetLen) equations.add(s);
           }
-        }
-      }
-    }
-    for (let a = 12; a <= 59; a++) {
-      for (let b = 12; b <= 49; b++) {
-        if (a + b <= 99) {
-          const s = `${a}+${b}=${a + b}`;
-          if (s.length === targetLen) equations.push(s);
-        }
-        if (a - b >= 11) {
-          const s = `${a}-${b}=${a - b}`;
-          if (s.length === targetLen) equations.push(s);
         }
       }
     }
     for (let b = 3; b <= 9; b++) {
-      for (let q = 4; q <= 15; q++) {
+      for (let q = 4; q <= 9; q++) {
         const a = b * q;
         for (let c = 2; c <= 9; c++) {
-          if (a >= 12 && a <= 99 && q + c >= 10 && q + c <= 99) {
+          if (a >= 12 && a <= 81 && q + c >= 10 && q + c <= 18) {
             const s = `${a}/${b}+${c}=${q + c}`;
-            if (s.length === targetLen) equations.push(s);
+            if (s.length === targetLen) equations.add(s);
+          }
+          if (a >= 18 && a <= 81 && q - c >= 1 && q - c <= 9) {
+            const s2 = `${a}/${b}-${c}=${q - c}`;
+            if (s2.length === targetLen) equations.add(s2);
+          }
+        }
+      }
+    }
+    for (let a = 24; a <= 89; a++) {
+      for (let b = 3; b <= 9; b++) {
+        if (a % b === 0 && a / b >= 10) {
+          const s = `${a}/${b}=${a / b}`;
+          if (s.length === targetLen) equations.add(s);
+        }
+      }
+    }
+  } else if (yearLevel === 8) {
+    // ICE-EM Year 8 Challenge: 8-char BODMAS, negative integers, multi-digit products & quotients
+    for (let a = 4; a <= 9; a++) {
+      for (let b = 4; b <= 9; b++) {
+        for (let c = 12; c <= 39; c++) {
+          const r1 = a * b + c;
+          if (r1 >= 25 && r1 <= 99) {
+            const s = `${a}*${b}+${c}=${r1}`;
+            if (s.length === targetLen) equations.add(s);
+          }
+          const r2 = a * b - c;
+          if (r2 >= 11 && r2 <= 85) {
+            const s = `${a}*${b}-${c}=${r2}`;
+            if (s.length === targetLen) equations.add(s);
+          }
+        }
+      }
+    }
+    for (let b = 3; b <= 9; b++) {
+      for (let q = 6; q <= 18; q++) {
+        const a = b * q;
+        for (let c = 3; c <= 9; c++) {
+          if (a >= 24 && a <= 99 && q + c >= 11 && q + c <= 99) {
+            const s = `${a}/${b}+${c}=${q + c}`;
+            if (s.length === targetLen) equations.add(s);
+          }
+          if (a >= 24 && a <= 99 && q - c >= 1 && q - c <= 9 && `${a}/${b}-${c}=${q - c}`.length === targetLen) {
+            equations.add(`${a}/${b}-${c}=${q - c}`);
+          }
+        }
+      }
+    }
+    for (let a = 2; a <= 9; a++) {
+      for (let b = 3; b <= 9; b++) {
+        for (let c = 2; c <= 9; c++) {
+          const r = a * b - c * 4;
+          if (r >= 1 && r <= 9) {
+            const s = `${a}*${b}-${c}*4=${r}`;
+            if (s.length === targetLen) equations.add(s);
           }
         }
       }
     }
   } else {
-    // Year 9: 8-char challenging BIDMAS, larger factors, division+subtraction, 3-digit answers
-    for (let a = 11; a <= 19; a++) {
+    // ICE-EM Year 9 Challenge: 8-char multi-op BODMAS, negative solutions, 2-digit factors & division
+    for (let a = 12; a <= 19; a++) {
       for (let b = 4; b <= 9; b++) {
-        for (let c = 2; c <= 9; c++) {
+        for (let c = 3; c <= 9; c++) {
           const r1 = a * b - c;
-          if (r1 >= 10 && r1 <= 99) {
+          if (r1 >= 35 && r1 <= 99) {
             const s = `${a}*${b}-${c}=${r1}`;
-            if (s.length === targetLen) equations.push(s);
+            if (s.length === targetLen) equations.add(s);
           }
           const r2 = a * b + c;
-          if (r2 >= 10 && r2 <= 99) {
+          if (r2 >= 45 && r2 <= 99) {
             const s = `${a}*${b}+${c}=${r2}`;
-            if (s.length === targetLen) equations.push(s);
+            if (s.length === targetLen) equations.add(s);
           }
         }
       }
     }
     for (let b = 4; b <= 9; b++) {
-      for (let q = 6; q <= 16; q++) {
+      for (let q = 7; q <= 18; q++) {
         const a = b * q;
-        if (a >= 24 && a <= 99) {
-          for (let c = 11; c <= 25; c++) {
+        if (a >= 28 && a <= 99) {
+          for (let c = 12; c <= 29; c++) {
             const r = q - c;
-            if (r <= -1 && r >= -9) {
+            if (r <= -2 && r >= -9) {
               const s = `${a}/${b}-${c}=${r}`;
-              if (s.length === targetLen) equations.push(s);
+              if (s.length === targetLen) equations.add(s);
             }
           }
         }
       }
     }
-    for (let a = 12; a <= 39; a++) {
-      for (let b = 4; b <= 9; b++) {
+    for (let a = 13; a <= 39; a++) {
+      for (let b = 6; b <= 9; b++) {
         const p = a * b;
-        if (p >= 100 && p <= 350) {
+        if (p >= 112 && p <= 350) {
           const s = `${a}*${b}=${p}`;
-          if (s.length === targetLen) equations.push(s);
+          if (s.length === targetLen) equations.add(s);
         }
       }
     }
   }
 
-  return equations;
+  return Array.from(equations);
 }
 
 const EQUATION_POOLS = {
@@ -676,196 +682,8 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
   };
 }
 
-// Evaluates any open-ended Krillion math answer + computes intrinsic obscurity depth (220m - 880m)
 export function validateKrillionAnswer(promptObj, rawInput) {
-  const raw = String(rawInput || '').trim();
-  if (!raw) return { valid: false, normalized: '', reason: 'Please enter an answer.', baseDepth: 0 };
-
-  const { family, params } = promptObj;
-
-  if (family === 'prime_range') {
-    if (!/^-?\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a whole integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    if (!isPrime(n)) return { valid: false, normalized: raw, reason: `${n} is not a prime number.`, baseDepth: 0 };
-    if (params.endsIn !== null && Math.abs(n) % 10 !== params.endsIn) {
-      return { valid: false, normalized: raw, reason: `Must end in the digit ${params.endsIn}.`, baseDepth: 0 };
-    }
-    const ratio = (n - params.lo) / Math.max(1, params.hi - params.lo);
-    const depth = Math.round(340 + ratio * 420 + (hashString(String(n)) % 95));
-    return { valid: true, normalized: String(n), reason: `${n} is prime!`, baseDepth: depth };
-  }
-
-  if (family === 'multiple_not') {
-    if (!/^-?\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a whole integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    if (n % params.m !== 0) return { valid: false, normalized: raw, reason: `${n} is not a multiple of ${params.m}.`, baseDepth: 0 };
-    if (n % params.ban === 0) return { valid: false, normalized: raw, reason: `${n} is divisible by ${params.ban} (not allowed).`, baseDepth: 0 };
-    const ratio = (n - params.lo) / Math.max(1, params.hi - params.lo);
-    const depth = Math.round(320 + ratio * 390 + (hashString(String(n)) % 120));
-    return { valid: true, normalized: String(n), reason: `Valid multiple of ${params.m}!`, baseDepth: depth };
-  }
-
-  if (family === 'digit_sum') {
-    if (!/^\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a positive whole integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    if (digitSum(n) !== params.sum) return { valid: false, normalized: raw, reason: `Digits of ${n} sum to ${digitSum(n)}, not ${params.sum}.`, baseDepth: 0 };
-    if (params.parity === 'odd' && n % 2 === 0) return { valid: false, normalized: raw, reason: `${n} is even — must be odd.`, baseDepth: 0 };
-    if (params.parity === 'even' && n % 2 !== 0) return { valid: false, normalized: raw, reason: `${n} is odd — must be even.`, baseDepth: 0 };
-    const distinctDigits = new Set(String(n).split('')).size;
-    const depth = Math.round(330 + distinctDigits * 85 + (hashString(String(n)) % 220));
-    return { valid: true, normalized: String(n), reason: `Digits sum to ${params.sum}!`, baseDepth: depth };
-  }
-
-  if (family === 'equiv_fraction') {
-    const m = raw.replace(/\s+/g, '').match(/^(-?\d+)\/(-?\d+)$/);
-    if (!m) return { valid: false, normalized: raw, reason: 'Write a fraction like a/b.', baseDepth: 0 };
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    if (b < params.minDen || b > params.maxDen) {
-      return { valid: false, normalized: raw, reason: `Denominator must be between ${params.minDen} and ${params.maxDen}.`, baseDepth: 0 };
-    }
-    if (a * params.den !== b * params.num) {
-      return { valid: false, normalized: raw, reason: `${a}/${b} is not equivalent to ${params.num}/${params.den}.`, baseDepth: 0 };
-    }
-    const mult = b / params.den;
-    const nicePenalty = mult % 10 === 0 || mult % 5 === 0 ? -90 : 75;
-    const ratio = (b - params.minDen) / Math.max(1, params.maxDen - params.minDen);
-    const depth = Math.round(380 + ratio * 330 + nicePenalty + (hashString(`${a}/${b}`) % 90));
-    return { valid: true, normalized: `${a}/${b}`, reason: `Equivalent to ${params.num}/${params.den}!`, baseDepth: Math.max(220, depth) };
-  }
-
-  if (family === 'factor_rich') {
-    if (!/^\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a positive integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    const fc = countFactors(n);
-    if (fc < params.minFactors) return { valid: false, normalized: raw, reason: `${n} only has ${fc} factors (need at least ${params.minFactors}).`, baseDepth: 0 };
-    const depth = Math.round(340 + Math.min(10, fc - params.minFactors) * 35 + (n % 10 === 0 ? -60 : 80) + (hashString(String(n)) % 140));
-    return { valid: true, normalized: String(n), reason: `${n} has ${fc} factors!`, baseDepth: Math.max(240, depth) };
-  }
-
-  if (family === 'palindrome_prop') {
-    if (!/^\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a positive integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    const str = String(n);
-    if (str !== str.split('').reverse().join('')) {
-      return { valid: false, normalized: raw, reason: `${n} is not a palindrome.`, baseDepth: 0 };
-    }
-    if (params.divBy && n % params.divBy !== 0) {
-      return { valid: false, normalized: raw, reason: `${n} is not divisible by ${params.divBy}.`, baseDepth: 0 };
-    }
-    const allSame = new Set(str.split('')).size === 1;
-    const depth = Math.round((allSame ? 290 : 480) + (hashString(str) % 310));
-    return { valid: true, normalized: str, reason: `Valid palindrome!`, baseDepth: depth };
-  }
-
-  if (family === 'decimal_between') {
-    if (!/^\d*\.\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Write a decimal like 0.417.', baseDepth: 0 };
-    const dp = raw.split('.')[1].replace(/0+$/, '').length;
-    if (dp < params.minDp) {
-      return { valid: false, normalized: raw, reason: `Needs at least ${params.minDp} significant decimal places.`, baseDepth: 0 };
-    }
-    const val = Number(raw);
-    if (!(val > params.lo && val < params.hi)) {
-      return { valid: false, normalized: raw, reason: `${val} is not strictly between ${params.loLabel} and ${params.hiLabel}.`, baseDepth: 0 };
-    }
-    const depth = Math.round(380 + Math.min(4, dp - params.minDp) * 65 + (hashString(raw) % 240));
-    return { valid: true, normalized: String(val), reason: `Valid decimal in range!`, baseDepth: depth };
-  }
-
-  if (family === 'make_expression') {
-    const cleaned = raw.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/\s+/g, '');
-    const nums = cleaned.match(/\d+/g) || [];
-    if (nums.some((x) => Number(x) === params.target)) {
-      return { valid: false, normalized: cleaned, reason: `Cannot directly use the number ${params.target}!`, baseDepth: 0 };
-    }
-    const ops = cleaned.match(/[+\-*/^]/g) || [];
-    if (ops.length < params.minOps) {
-      return { valid: false, normalized: cleaned, reason: `Use at least ${params.minOps} operations.`, baseDepth: 0 };
-    }
-    if (params.mustInclude && !cleaned.includes(params.mustInclude)) {
-      return { valid: false, normalized: cleaned, reason: `Expression must include "${params.mustInclude}".`, baseDepth: 0 };
-    }
-    const ev = safeEvalArithmetic(cleaned);
-    if (!ev.ok) return { valid: false, normalized: cleaned, reason: ev.error, baseDepth: 0 };
-    if (Math.abs(ev.value - params.target) > 1e-6) {
-      return { valid: false, normalized: cleaned, reason: `Evaluates to ${Number(ev.value.toFixed(3))}, not ${params.target}.`, baseDepth: 0 };
-    }
-    const uniqueOps = new Set(ops).size;
-    const depth = Math.round(420 + uniqueOps * 95 + Math.min(4, nums.length) * 35 + (hashString(cleaned) % 130));
-    return { valid: true, normalized: cleaned, reason: `Equals ${params.target}!`, baseDepth: Math.min(920, depth) };
-  }
-
-  if (family === 'algebra_solution') {
-    const cleaned = raw.toLowerCase().replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/\s+/g, '');
-    const parts = cleaned.split('=');
-    if (parts.length !== 2 || !parts[0] || !parts[1]) {
-      return { valid: false, normalized: cleaned, reason: 'Write an equation with "=" (e.g. 3x + 2 = 17).', baseDepth: 0 };
-    }
-    if (!cleaned.includes('x')) {
-      return { valid: false, normalized: cleaned, reason: 'Equation must contain the variable x.', baseDepth: 0 };
-    }
-    if (params.bothSides && (!parts[0].includes('x') || !parts[1].includes('x'))) {
-      return { valid: false, normalized: cleaned, reason: 'Variable x must appear on BOTH sides of "=".', baseDepth: 0 };
-    }
-    if (!params.bothSides && /^(x|1x)=/.test(cleaned)) {
-      return { valid: false, normalized: cleaned, reason: 'Use a coefficient other than 1 (not just x = ...).', baseDepth: 0 };
-    }
-    const sub = (side, xVal) =>
-      side
-        .replace(/(\d)x/g, `$1*(${xVal})`)
-        .replace(/\)x/g, `)*(${xVal})`)
-        .replace(/x/g, `(${xVal})`);
-
-    const lAtSol = safeEvalArithmetic(sub(parts[0], params.sol));
-    const rAtSol = safeEvalArithmetic(sub(parts[1], params.sol));
-    if (!lAtSol.ok || !rAtSol.ok) {
-      return { valid: false, normalized: cleaned, reason: 'Could not parse your algebra equation.', baseDepth: 0 };
-    }
-    if (Math.abs(lAtSol.value - rAtSol.value) > 1e-5) {
-      return { valid: false, normalized: cleaned, reason: `At x = ${params.sol}, LHS = ${Number(lAtSol.value.toFixed(2))} ≠ RHS = ${Number(rAtSol.value.toFixed(2))}.`, baseDepth: 0 };
-    }
-    // Ensure not an identity like 2x = 2x
-    const lAtOther = safeEvalArithmetic(sub(parts[0], params.sol + 1));
-    const rAtOther = safeEvalArithmetic(sub(parts[1], params.sol + 1));
-    if (lAtOther.ok && rAtOther.ok && Math.abs(lAtOther.value - rAtOther.value) < 1e-5) {
-      return { valid: false, normalized: cleaned, reason: 'That equation is true for ALL x (an identity), not uniquely x = ' + params.sol, baseDepth: 0 };
-    }
-    const depth = Math.round(450 + Math.min(20, cleaned.length) * 14 + (hashString(cleaned) % 160));
-    return { valid: true, normalized: cleaned, reason: `Solved uniquely by x = ${params.sol}!`, baseDepth: Math.min(930, depth) };
-  }
-
-  if (family === 'coprime_number') {
-    if (!/^\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a positive integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    const g = gcd(n, params.base);
-    if (g !== 1) return { valid: false, normalized: raw, reason: `${n} and ${params.base} share common factor ${g}.`, baseDepth: 0 };
-    const compositeBonus = !isPrime(n) ? 140 : 0; // Composite coprimes are cleverer & rarer!
-    const depth = Math.round(370 + compositeBonus + (hashString(String(n)) % 270));
-    return { valid: true, normalized: String(n), reason: `gcd(${n}, ${params.base}) = 1!`, baseDepth: depth };
-  }
-
-  if (family === 'square_offset') {
-    if (!/^\d+$/.test(raw)) return { valid: false, normalized: raw, reason: 'Must be a positive integer.', baseDepth: 0 };
-    const n = Number(raw);
-    if (n < params.lo || n > params.hi) return { valid: false, normalized: raw, reason: `Must be between ${params.lo} and ${params.hi}.`, baseDepth: 0 };
-    const baseSq = n - params.offset;
-    const rt = Math.round(Math.sqrt(baseSq));
-    if (baseSq < 1 || rt * rt !== baseSq) {
-      return { valid: false, normalized: raw, reason: `${n} - ${params.offset} = ${baseSq}, which is not a perfect square.`, baseDepth: 0 };
-    }
-    const ratio = (n - params.lo) / Math.max(1, params.hi - params.lo);
-    const depth = Math.round(340 + ratio * 410 + (hashString(String(n)) % 100));
-    return { valid: true, normalized: String(n), reason: `${rt}² + ${params.offset} = ${n}!`, baseDepth: depth };
-  }
-
-  // Fallback for custom freeform teacher prompts
-  return { valid: true, normalized: raw.toLowerCase(), reason: 'Accepted!', baseDepth: 500 };
+  return validateKrillionFromBank(promptObj, rawInput);
 }
 
 // ==================== 3. TARGET 24 (3 ESCALATING ROUNDS, MULTI-SOLUTION) ====================
@@ -939,6 +757,22 @@ const VERIFIED_T24_TIERS = {
     { cards: [1, 4, 6, 7], target: 24 },
     { cards: [2, 3, 7, 8], target: 24 },
     { cards: [4, 4, 6, 8], target: 24 },
+    { cards: [2, 4, 5, 8], target: 24 },
+    { cards: [1, 3, 7, 8], target: 24 },
+    { cards: [3, 4, 4, 8], target: 24 },
+    { cards: [2, 6, 6, 8], target: 24 },
+    { cards: [1, 2, 6, 9], target: 24 },
+    { cards: [2, 3, 6, 9], target: 24 },
+    { cards: [4, 5, 6, 6], target: 24 },
+    { cards: [2, 4, 6, 9], target: 24 },
+    { cards: [3, 5, 6, 9], target: 24 },
+    { cards: [1, 5, 7, 8], target: 24 },
+    { cards: [2, 4, 8, 8], target: 24 },
+    { cards: [3, 6, 6, 8], target: 24 },
+    { cards: [4, 6, 8, 8], target: 24 },
+    { cards: [2, 5, 7, 9], target: 24 },
+    { cards: [1, 4, 7, 9], target: 24 },
+    { cards: [3, 3, 6, 8], target: 24 },
   ],
   medium: [
     { cards: [2, 3, 5, 7], target: 24 },
@@ -955,6 +789,27 @@ const VERIFIED_T24_TIERS = {
     { cards: [4, 5, 6, 9], target: 24 },
     { cards: [3, 4, 8, 9], target: 36 },
     { cards: [2, 5, 6, 9], target: 36 },
+    { cards: [3, 5, 7, 8], target: 24 },
+    { cards: [4, 5, 7, 9], target: 24 },
+    { cards: [2, 3, 7, 10], target: 24 },
+    { cards: [3, 4, 6, 10], target: 24 },
+    { cards: [2, 5, 8, 10], target: 24 },
+    { cards: [3, 6, 8, 10], target: 24 },
+    { cards: [4, 6, 7, 10], target: 24 },
+    { cards: [2, 4, 7, 10], target: 24 },
+    { cards: [3, 5, 7, 10], target: 24 },
+    { cards: [4, 5, 8, 9], target: 36 },
+    { cards: [2, 6, 7, 8], target: 36 },
+    { cards: [3, 4, 7, 11], target: 24 },
+    { cards: [2, 5, 6, 11], target: 24 },
+    { cards: [3, 6, 7, 11], target: 24 },
+    { cards: [4, 5, 7, 11], target: 30 },
+    { cards: [2, 3, 8, 11], target: 30 },
+    { cards: [3, 5, 8, 11], target: 36 },
+    { cards: [4, 6, 8, 11], target: 48 },
+    { cards: [2, 4, 9, 10], target: 36 },
+    { cards: [3, 5, 9, 10], target: 30 },
+    { cards: [4, 7, 8, 10], target: 36 },
   ],
   hard: [
     { cards: [3, 3, 8, 8], target: 24 },
@@ -969,6 +824,28 @@ const VERIFIED_T24_TIERS = {
     { cards: [3, 7, 8, 9], target: 24 },
     { cards: [5, 5, 7, 11], target: 24 },
     { cards: [2, 3, 5, 12], target: 24 },
+    { cards: [1, 6, 6, 8], target: 24 },
+    { cards: [2, 2, 11, 11], target: 24 },
+    { cards: [2, 3, 10, 10], target: 24 },
+    { cards: [3, 6, 6, 11], target: 24 },
+    { cards: [4, 4, 10, 10], target: 24 },
+    { cards: [5, 6, 6, 9], target: 24 },
+    { cards: [3, 3, 5, 7], target: 24 },
+    { cards: [2, 4, 7, 12], target: 24 },
+    { cards: [3, 5, 10, 12], target: 24 },
+    { cards: [4, 7, 9, 11], target: 24 },
+    { cards: [5, 7, 8, 12], target: 24 },
+    { cards: [6, 7, 9, 12], target: 36 },
+    { cards: [3, 7, 11, 12], target: 36 },
+    { cards: [4, 5, 11, 12], target: 48 },
+    { cards: [5, 6, 9, 11], target: 48 },
+    { cards: [3, 8, 9, 11], target: 48 },
+    { cards: [4, 7, 10, 12], target: 60 },
+    { cards: [5, 8, 9, 12], target: 60 },
+    { cards: [6, 8, 11, 12], target: 60 },
+    { cards: [3, 7, 9, 13], target: 24 },
+    { cards: [2, 5, 9, 13], target: 24 },
+    { cards: [4, 6, 11, 13], target: 36 },
   ],
 };
 
@@ -1251,6 +1128,31 @@ const CASE_TEMPLATES = [
   { title: 'The Secret of the Library Safe', artifact: 'Cipher Manuscript', story: 'Someone swapped the ancient Cipher Manuscript during afternoon tea. Use the clues to place every guest (1 per row & column) and reveal the clever culprit!' },
   { title: 'The Great Clocktower Mix-Up', artifact: 'Master Bell Chime', story: 'The academy clock chimes an hour early! Deduce each visitor’s exact square on the floor plan to see who was alone with the Master Bell Chime.' },
   { title: 'The Botanical Trophy Caper', artifact: 'Emerald Astrolabe', story: 'The Emerald Astrolabe disappeared from its velvet stand during the garden gala. Place all 1-per-row, 1-per-column suspects to catch the prankster!' },
+  { title: 'The Case of the Silver Sextant', artifact: 'Silver Sextant', story: 'Before the maritime lecture, the antique Silver Sextant went missing from its glass case. Pinpoint every guest to discover who slipped inside alone.' },
+  { title: 'The Stolen Fibonacci Ledger', artifact: 'Fibonacci Ledger', story: 'A rare notebook of spiral sketches vanished after morning assembly. Reconstruct the manor floor plan to catch who was alone with the Ledger.' },
+  { title: 'The Vanishing Glass Prism', artifact: 'Crystal Prism', story: 'The rainbow Crystal Prism disappeared right before the optics demonstration. Map every visitor using spatial and maths clues to close the case!' },
+  { title: 'The Mystery of the Brass Abacus', artifact: 'Brass Abacus', story: 'Someone hid the museum’s century-old Brass Abacus as an April riddle. Deduce all coordinates to find who stood alone beside it.' },
+  { title: 'The Missing Meridian Globe', artifact: 'Meridian Globe', story: 'The miniature Meridian Globe vanished from the geography display. Place one guest in each row and column to identify the culprit.' },
+  { title: 'The Case of the Ivory Slide Rule', artifact: 'Ivory Slide Rule', story: 'An heirloom Ivory Slide Rule disappeared during the Alumni Tea. Follow the detective clues to uncover who was alone in the display room.' },
+  { title: 'The Riddle of the Sundial Pin', artifact: 'Gilded Sundial', story: 'The courtyard Gilded Sundial lost its brass pointer overnight. Track every visitor’s exact square to expose who was alone with the treasure.' },
+  { title: 'The Disappearing Chess Queen', artifact: 'Jade Chess Queen', story: 'Just before the final match, the carved Jade Chess Queen vanished! Use logic and coordinate clues to reconstruct the room.' },
+  { title: 'The Missing Archimedes Scroll', artifact: 'Archimedes Scroll', story: 'A facsimile of the Archimedes Scroll was spirited away before the seminar. Place all guests cleanly to unmask the lone visitor.' },
+  { title: 'The Phantom Music Box', artifact: 'Chime Music Box', story: 'The Chime Music Box stopped playing — because someone moved it out of its chamber! Map the entire floor plan to reveal who was alone.' },
+  { title: 'The Case of the Pocket Chronometer', artifact: 'Pocket Chronometer', story: 'The headmaster’s prized Pocket Chronometer vanished between bells. Deduce each guest’s position to crack the vault lock.' },
+  { title: 'The Velvet Map Mystery', artifact: 'Star Atlas', story: 'The illuminated Star Atlas disappeared from its oak lectern. Solve the spatial and arithmetic clues to locate every guest.' },
+  { title: 'The Vanished Euclid Medallion', artifact: 'Euclid Medallion', story: 'The annual Maths Olympiad Euclid Medallion went missing just before presentation day! Place each guest to reveal who was alone.' },
+  { title: 'The Case of the Copper Pendulum', artifact: 'Copper Pendulum', story: 'The gallery’s Copper Pendulum disappeared during the afternoon concert. Map every guest on the grid to uncover the prankster.' },
+  { title: 'The Missing Amber Kaleidoscope', artifact: 'Amber Kaleidoscope', story: 'The symmetry showcase’s Amber Kaleidoscope vanished! Apply geometry and deduction clues to pinpoint every guest.' },
+  { title: 'The Secret of the Porcelain Owl', artifact: 'Porcelain Owl', story: 'The library mascot — a tiny Porcelain Owl — was playfully hidden. Reconstruct the manor floor plan to catch who was alone in its room.' },
+  { title: 'The Vanished Brass Protractor', artifact: 'Brass Protractor', story: 'A master draftsman’s Brass Protractor went missing from the studio table. Use the clues to map all guests and unlock the evidence.' },
+  { title: 'The Case of the Sapphire Inkwell', artifact: 'Sapphire Inkwell', story: 'The ceremonial Sapphire Inkwell disappeared right before prize signing. Deduce every coordinate to reveal who stood alone.' },
+  { title: 'The Missing Marble Polyhedron', artifact: 'Marble Dodecahedron', story: 'The carved Marble Dodecahedron vanished from the geometry shelf. Solve every mathematical clue to identify the sole visitor.' },
+  { title: 'The Conservatory Orchid Locket', artifact: 'Orchid Locket', story: 'The botanical exhibition’s golden Orchid Locket disappeared after lunch. Place one guest per row and column to solve the caper!' },
+  { title: 'The Mystery of the Cipher Wheel', artifact: 'Brass Cipher Wheel', story: 'Someone borrowed the Brass Cipher Wheel without signing the logbook! Use coordinate logic to pinpoint every visitor.' },
+  { title: 'The Case of the Velvet Telescope Lens', artifact: 'Ruby Eyepiece', story: 'The Observatory’s Ruby Eyepiece vanished before stargazing night. Track all guests across the manor to crack the case.' },
+  { title: 'The Missing Silver Tuning Fork', artifact: 'Silver Tuning Fork', story: 'The acoustic display’s Silver Tuning Fork disappeared during rehearsal. Reconstruct the blueprint to reveal who was alone with it.' },
+  { title: 'The Enigma of the Carved Hourglass', artifact: 'Sand Hourglass', story: 'The antique Sand Hourglass vanished from the mantlepiece. Apply spatial reasoning and maths clues to close the dossier.' },
+  { title: 'The Vanished Emerald Bookmark', artifact: 'Emerald Bookmark', story: 'An ornate Emerald Bookmark disappeared from the rare-books cabinet. Place every guest accurately to solve today’s mystery!' },
 ];
 
 const ALL_SUSPECTS = [
@@ -1447,15 +1349,25 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     const sc = trueCols[i];
 
     for (const obj of namedObjects) {
-      const manhattan = Math.abs(sr - obj.row) + Math.abs(sc - obj.col);
+      const dr = sr - obj.row;
+      const dc = sc - obj.col;
+      const absR = Math.abs(dr);
+      const absC = Math.abs(dc);
+      const manhattan = absR + absC;
+      const distSq = dr * dr + dc * dc;
+      const objRef = referTo(obj);
+
       if (manhattan === 1) {
-        const dir =
-          sr < obj.row ? 'North of' : sr > obj.row ? 'South of' : sc < obj.col ? 'West of' : 'East of';
+        const dir = dr < 0 ? 'North of' : dr > 0 ? 'South of' : dc < 0 ? 'West of' : 'East of';
+        const phrasing = pick(rng, [
+          `${s.name} is standing directly ${dir} the ${objRef}.`,
+          `${s.name} occupies the tile immediately ${dir} the ${objRef}.`,
+        ]);
         candidateClues.push({
           id: `obj-adj-${i}-${obj.id}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: `${s.name} is standing directly ${dir} the ${referTo(obj)}.`,
+          text: phrasing,
           check: (r, c, idx) => {
             if (idx !== i) return true;
             if (dir === 'North of') return r === obj.row - 1 && c === obj.col;
@@ -1465,22 +1377,98 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           },
           pairCheck: null,
         });
-      } else if (yearLevel === 9 && manhattan === 2) {
+      } else if (absR === 1 && absC === 1) {
+        const diagDir = `${dr < 0 ? 'North' : 'South'}-${dc < 0 ? 'West' : 'East'}`;
+        candidateClues.push({
+          id: `obj-diag-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 1,
+          text: `${s.name} is diagonally adjacent (${diagDir}) to the ${objRef}.`,
+          check: (r, c, idx) => (idx === i ? r === obj.row + dr && c === obj.col + dc : true),
+          pairCheck: null,
+        });
+        if (yearLevel >= 8) {
+          candidateClues.push({
+            id: `obj-pyth2-${i}-${obj.id}`,
+            tag: 'MATH',
+            priority: 2,
+            text: `The straight-line distance from ${s.name} to the ${objRef} is exactly √2 grid units.`,
+            check: (r, c, idx) => (idx === i ? (r - obj.row) ** 2 + (c - obj.col) ** 2 === 2 : true),
+            pairCheck: null,
+          });
+        }
+      } else if ((absR === 2 && absC === 1) || (absR === 1 && absC === 2)) {
+        candidateClues.push({
+          id: `obj-knight-${i}-${obj.id}`,
+          tag: yearLevel >= 8 ? 'MATH' : 'SPATIAL',
+          priority: 1,
+          text: yearLevel >= 8
+            ? `${s.name} stands a chess knight's move (distance √5 units) from the ${objRef}.`
+            : `${s.name} stands a chess knight's move (2 tiles one way, 1 tile across) from the ${objRef}.`,
+          check: (r, c, idx) => (idx === i ? (r - obj.row) ** 2 + (c - obj.col) ** 2 === 5 : true),
+          pairCheck: null,
+        });
+      } else if ((absR === 2 && absC === 0) || (absR === 0 && absC === 2)) {
+        const dir2 = dr === -2 ? 'North' : dr === 2 ? 'South' : dc === -2 ? 'West' : 'East';
+        candidateClues.push({
+          id: `obj-two-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 1,
+          text: `${s.name} is exactly 2 tiles ${dir2} of the ${objRef}.`,
+          check: (r, c, idx) => (idx === i ? r === obj.row + dr && c === obj.col + dc : true),
+          pairCheck: null,
+        });
+      } else if (yearLevel === 9 && distSq === 8) {
+        candidateClues.push({
+          id: `obj-pyth8-${i}-${obj.id}`,
+          tag: 'MATH',
+          priority: 2,
+          text: `The straight-line distance from ${s.name} to the ${objRef} is 2√2 (√8) grid units.`,
+          check: (r, c, idx) => (idx === i ? (r - obj.row) ** 2 + (c - obj.col) ** 2 === 8 : true),
+          pairCheck: null,
+        });
+      } else if (manhattan === 2) {
         candidateClues.push({
           id: `obj-dist-${i}-${obj.id}`,
           tag: 'MATH',
-          priority: 1,
-          text: `${s.name} is a grid distance of exactly 2 steps (|Δr| + |Δc| = 2) from the ${referTo(obj)}.`,
+          priority: 2,
+          text: `${s.name} is exactly 2 grid steps (|Δr| + |Δc| = 2) from the ${objRef}.`,
           check: (r, c, idx) => (idx === i ? Math.abs(r - obj.row) + Math.abs(c - obj.col) === 2 : true),
           pairCheck: null,
         });
       }
+
+      // Mirror symmetry across central vertical or horizontal axis!
+      if (sr === obj.row && sc === n - 1 - obj.col && sc !== obj.col) {
+        candidateClues.push({
+          id: `obj-sym-v-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 1,
+          text: `${s.name}'s tile is the exact left–right mirror reflection of the ${objRef} across the centre of the manor.`,
+          check: (r, c, idx) => (idx === i ? r === obj.row && c === n - 1 - obj.col : true),
+          pairCheck: null,
+        });
+      }
+      if (sc === obj.col && sr === n - 1 - obj.row && sr !== obj.row) {
+        candidateClues.push({
+          id: `obj-sym-h-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 1,
+          text: `${s.name}'s tile is the exact top–bottom mirror reflection of the ${objRef} across the centre of the manor.`,
+          check: (r, c, idx) => (idx === i ? c === obj.col && r === n - 1 - obj.row : true),
+          pairCheck: null,
+        });
+      }
+
       if (sr === obj.row) {
         candidateClues.push({
           id: `obj-row-${i}-${obj.id}`,
           tag: 'SPATIAL',
           priority: 2,
-          text: `${s.name} is in the same row as the ${referTo(obj)}.`,
+          text: pick(rng, [
+            `${s.name} shares the same horizontal row as the ${objRef}.`,
+            `${s.name} is aligned East–West (same row) with the ${objRef}.`,
+          ]),
           check: (r, _c, idx) => (idx === i ? r === obj.row : true),
           pairCheck: null,
         });
@@ -1490,19 +1478,135 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `obj-col-${i}-${obj.id}`,
           tag: 'SPATIAL',
           priority: 2,
-          text: `${s.name} is in the same column as the ${referTo(obj)}.`,
+          text: pick(rng, [
+            `${s.name} is in the same vertical column as the ${objRef}.`,
+            `${s.name} is aligned North–South (same column) with the ${objRef}.`,
+          ]),
           check: (_r, c, idx) => (idx === i ? c === obj.col : true),
+          pairCheck: null,
+        });
+      }
+      if (Math.max(absR, absC) > 1 && manhattan >= 3) {
+        candidateClues.push({
+          id: `obj-far-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 3,
+          text: `${s.name} is NOT touching the ${objRef} (not even diagonally).`,
+          check: (r, c, idx) => (idx === i ? Math.max(Math.abs(r - obj.row), Math.abs(c - obj.col)) > 1 : true),
           pairCheck: null,
         });
       }
     }
   }
 
-  // Year 7 / 8 / 9 Curriculum Mathematics Coordinate Clues!
+  // Year 7 / 8 / 9 Rich Positional & Curriculum Mathematics Coordinate Clues!
   for (let i = 0; i < n; i++) {
     const s = suspects[i];
-    const r1 = trueRows[i] + 1;
-    const c1 = trueCols[i] + 1;
+    const r0 = trueRows[i];
+    const c0 = trueCols[i];
+    const r1 = r0 + 1;
+    const c1 = c0 + 1;
+
+    // Border / Corner / Strict Interior spatial clues!
+    const isCorner = (r0 === 0 || r0 === n - 1) && (c0 === 0 || c0 === n - 1);
+    const isEdge = r0 === 0 || r0 === n - 1 || c0 === 0 || c0 === n - 1;
+    if (isCorner) {
+      candidateClues.push({
+        id: `pos-corner-${i}`,
+        tag: 'SPATIAL',
+        priority: 1,
+        text: `${s.name} is standing in one of the four corner tiles of the manor.`,
+        check: (r, c, idx) => (idx === i ? (r === 0 || r === n - 1) && (c === 0 || c === n - 1) : true),
+        pairCheck: null,
+      });
+    } else if (!isEdge) {
+      candidateClues.push({
+        id: `pos-interior-${i}`,
+        tag: 'SPATIAL',
+        priority: 2,
+        text: `${s.name} is standing strictly in the interior of the manor (not touching any outer wall).`,
+        check: (r, c, idx) => (idx === i ? r > 0 && r < n - 1 && c > 0 && c < n - 1 : true),
+        pairCheck: null,
+      });
+    } else {
+      candidateClues.push({
+        id: `pos-edge-${i}`,
+        tag: 'SPATIAL',
+        priority: 3,
+        text: `${s.name} is standing along an outer wall (border edge) of the manor.`,
+        check: (r, c, idx) => (idx === i ? r === 0 || r === n - 1 || c === 0 || c === n - 1 : true),
+        pairCheck: null,
+      });
+    }
+
+    // Main diagonal & Anti-diagonal clues!
+    if (r0 === c0) {
+      candidateClues.push({
+        id: `pos-maindiag-${i}`,
+        tag: 'MATH',
+        priority: 1,
+        text: `${s.name} sits on the main NW–SE diagonal of the manor (Row = Column).`,
+        check: (r, c, idx) => (idx === i ? r === c : true),
+        pairCheck: null,
+      });
+    }
+    if (r0 + c0 === n - 1) {
+      candidateClues.push({
+        id: `pos-antidiag-${i}`,
+        tag: 'MATH',
+        priority: 1,
+        text: `${s.name} sits on the NE–SW diagonal (Row + Column = ${n + 1}).`,
+        check: (r, c, idx) => (idx === i ? r + c === n - 1 : true),
+        pairCheck: null,
+      });
+    }
+
+    // Compass half clues (Northern / Southern / Western / Eastern wings)
+    const half = Math.floor(n / 2);
+    if (r1 <= half) {
+      candidateClues.push({
+        id: `pos-north-${i}`,
+        tag: 'SPATIAL',
+        priority: 3,
+        text: `${s.name} is in the Northern wing (Rows 1–${half}).`,
+        check: (r, _c, idx) => (idx === i ? r + 1 <= half : true),
+        pairCheck: null,
+      });
+    } else if (r1 > n - half) {
+      candidateClues.push({
+        id: `pos-south-${i}`,
+        tag: 'SPATIAL',
+        priority: 3,
+        text: `${s.name} is in the Southern wing (Rows ${n - half + 1}–${n}).`,
+        check: (r, _c, idx) => (idx === i ? r + 1 > n - half : true),
+        pairCheck: null,
+      });
+    }
+
+    // Coordinate difference & parity clues
+    const diffCR = c1 - r1;
+    if (diffCR !== 0) {
+      candidateClues.push({
+        id: `math-diff-${i}`,
+        tag: 'MATH',
+        priority: 2,
+        text: diffCR > 0
+          ? `${s.name}'s column number exceeds their row number by ${diffCR} (c − r = ${diffCR}).`
+          : `${s.name}'s row number exceeds their column number by ${-diffCR} (r − c = ${-diffCR}).`,
+        check: (r, c, idx) => (idx === i ? (c + 1) - (r + 1) === diffCR : true),
+        pairCheck: null,
+      });
+    }
+    if ((r1 + c1) % 2 === 0) {
+      candidateClues.push({
+        id: `math-par-${i}`,
+        tag: 'MATH',
+        priority: 3,
+        text: `${s.name}'s Row and Column have the same parity (both odd or both even).`,
+        check: (r, c, idx) => (idx === i ? (r + c) % 2 === 0 : true),
+        pairCheck: null,
+      });
+    }
 
     // Product clue (Row × Col)
     const prod = r1 * c1;
@@ -1618,7 +1722,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     });
   }
 
-  // Pairwise mathematical & directional relations between guests
+  // Pairwise mathematical & directional relations between guests (wide variety!)
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const si = suspects[i];
@@ -1633,9 +1737,37 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `math-dbl-r-${i}-${j}`,
           tag: 'MATH',
           priority: 1,
-          text: `${si.name}'s row number is double ${sj.name}'s row number.`,
+          text: pick(rng, [
+            `${si.name}'s row number is double ${sj.name}'s row number.`,
+            `The ratio of ${si.name}'s row to ${sj.name}'s row is 2 : 1.`,
+          ]),
           check: null,
           pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].r + 1 === 2 * (pos[j].r + 1)),
+        });
+      }
+
+      if (Math.abs(ri - rj) === 1 && Math.abs(ci - cj) === 1) {
+        const dVert = ri < rj ? 'North' : 'South';
+        const dHorz = ci < cj ? 'West' : 'East';
+        candidateClues.push({
+          id: `guest-diag-${i}-${j}`,
+          tag: 'SPATIAL',
+          priority: 1,
+          text: `${si.name} stands diagonally adjacent (${dVert}-${dHorz}) to ${sj.name}.`,
+          check: null,
+          pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].r - pos[j].r === ri - rj && pos[i].c - pos[j].c === ci - cj),
+        });
+      }
+
+      if (Math.abs(ri - rj) === 2) {
+        const vDir = ri > rj ? '2 rows South (below)' : '2 rows North (above)';
+        candidateClues.push({
+          id: `row-off2-${i}-${j}`,
+          tag: 'SPATIAL',
+          priority: 2,
+          text: `${si.name} is exactly ${vDir} ${sj.name}.`,
+          check: null,
+          pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].r - pos[j].r === ri - rj),
         });
       }
 
@@ -1668,6 +1800,21 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           text: `${si.name} is somewhere ${dir} of ${sj.name}.`,
           check: null,
           pairCheck: (pos) => (!pos[i] || !pos[j] ? true : ci > cj ? pos[i].c > pos[j].c : pos[i].c < pos[j].c),
+        });
+        const vRel = ri < rj ? 'North' : 'South';
+        const hRel = ci < cj ? 'West' : 'East';
+        candidateClues.push({
+          id: `quad-ord-${i}-${j}`,
+          tag: 'SPATIAL',
+          priority: 2,
+          text: `${si.name} is located strictly ${vRel}-${hRel} of ${sj.name}.`,
+          check: null,
+          pairCheck: (pos) => {
+            if (!pos[i] || !pos[j]) return true;
+            const cOk = ci > cj ? pos[i].c > pos[j].c : pos[i].c < pos[j].c;
+            const rOk = ri < rj ? pos[i].r < pos[j].r : pos[i].r > pos[j].r;
+            return cOk && rOk;
+          },
         });
       }
     }
@@ -1877,6 +2024,53 @@ export function generateDailyPuzzle(dateStr, yearLevel, puzzleType, seedOffset =
   }
 }
 
+export function shiftDateStr(dateStr, deltaDays) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
+  const yr = dt.getUTCFullYear();
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const da = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yr}-${mo}-${da}`;
+}
+
+export function computePuzzleHash(puzzleType, puzzle) {
+  let canonical = '';
+  if (puzzleType === 'equationle') {
+    canonical = `eq|${String(puzzle?.solution || '').replace(/\s+/g, '')}`;
+  } else if (puzzleType === 'krillion') {
+    const prompts = Array.isArray(puzzle?.prompts)
+      ? puzzle.prompts.map((p) => String(p.prompt || '').trim().toLowerCase()).sort().join('||')
+      : '';
+    canonical = `kr|${prompts}`;
+  } else if (puzzleType === 'target24') {
+    const rounds = Array.isArray(puzzle?.rounds)
+      ? puzzle.rounds
+          .map((r) => `${[...(r.cards || [])].map(Number).sort((a, b) => a - b).join(',')}=${r.target}`)
+          .sort()
+          .join('|')
+      : '';
+    canonical = `t24|${rounds}`;
+  } else if (puzzleType === 'calcudoku') {
+    const sol = Array.isArray(puzzle?.solution) ? puzzle.solution.map((r) => r.join('')).join('/') : '';
+    const cages = Array.isArray(puzzle?.cages)
+      ? puzzle.cages.map((c) => `${c.target}${c.op}:${c.cells.map(([r, col]) => `${r}${col}`).sort().join('.')}`).sort().join('|')
+      : '';
+    canonical = `cd|${puzzle?.size}|${sol}|${cages}`;
+  } else if (puzzleType === 'murdoku') {
+    const sol = Array.isArray(puzzle?.solution)
+      ? [...puzzle.solution].sort((a, b) => a.row - b.row || a.col - b.col).map((s) => `${s.suspectId}@${s.row},${s.col}`).join('|')
+      : '';
+    canonical = `md|${puzzle?.size}|${String(puzzle?.caseTitle || '').trim().toLowerCase()}|${sol}|${puzzle?.vaultFormula || ''}`;
+  } else if (puzzleType === 'curiosity') {
+    canonical = `cur|${String(puzzle?.q || '').trim().toLowerCase()}`;
+  } else {
+    canonical = JSON.stringify(puzzle || {});
+  }
+  const h1 = hashString(canonical).toString(16).padStart(8, '0');
+  const h2 = hashString(`salt2|${canonical}|${canonical.length}`).toString(16).padStart(8, '0');
+  return `${puzzleType}-${h1}${h2}`;
+}
+
 export function getTodayDateString() {
   // Always roll over daily puzzles at midnight Melbourne time (Australia/Melbourne)
   try {
@@ -1894,3 +2088,5 @@ export function getTodayDateString() {
     return `${yr}-${mo}-${da}`;
   }
 }
+
+export { buildKrillionYearBank };

@@ -1,6 +1,6 @@
 import { isRankedStudent, isRankedSubmission } from '../shared/standings.js';
-// THE DAILY AXIOM — Cloudflare Worker Full-Stack API + Static Assets + D1 SQLite
-// Shares shared/puzzleEngine.js and shared/profanity.js with the local Express server.
+// Maths Daily — Cloudflare Worker Full-Stack API + Static Assets + D1 SQLite + Workers AI
+// Shares shared/puzzleEngine.js, shared/krillionBank.js, shared/bankHelper.js with local Express server.
 
 import {
   PUZZLE_TYPES,
@@ -9,19 +9,28 @@ import {
   evaluateEquationleGuess,
   validateKrillionAnswer,
   validateTarget24Expression,
+  computePuzzleHash,
   getTodayDateString,
 } from '../shared/puzzleEngine.js';
+import { judgeKrillionShortAnswerWithAI } from '../shared/krillionBank.js';
+import {
+  MAX_ARCHIVE_DAYS,
+  getMinArchiveDate,
+  isDateInStudentWindow,
+  pickNextUnusedBankEntry,
+  computeBankStatus,
+} from '../shared/bankHelper.js';
 import { containsProfanity, sanitizeName, randomSafeName } from '../shared/profanity.js';
 
 const DEFAULT_SETTINGS = {
-  platformName: 'THE DAILY AXIOM',
-  schoolSubtitle: 'Year 7–9 Daily Maths & Logic Club',
+  platformName: 'Maths Daily',
+  schoolSubtitle: 'Year 7–9 Daily Maths Quiz',
   teacherPin: '2026',
   enabledPuzzles: [...PUZZLE_TYPES],
   allowArchive: true,
   allowCustomNames: true,
   profanityFilter: true,
-  krillionTimerSec: 0,
+  krillionTimerSec: 60,
 };
 
 function json(data, status = 200) {
@@ -41,7 +50,7 @@ function rowToStudent(r) {
     id: r.id,
     name: r.name,
     yearLevel: Number(r.year_level),
-    className: r.class_name,
+    className: r.class_name || '',
     totalScore: Number(r.total_score || 0),
     solvedCount: Number(r.solved_count || 0),
     streak: Number(r.streak || 0),
@@ -58,7 +67,7 @@ function rowToSubmission(r) {
     puzzleType: r.puzzle_type,
     studentId: r.student_id,
     studentName: r.student_name,
-    className: r.class_name,
+    className: r.class_name || '',
     score: Number(r.score || 0),
     timeSec: Number(r.time_sec || 0),
     attempts: Number(r.attempts || 1),
@@ -106,10 +115,36 @@ function computeNextStreak(prevStreak, lastPlayedDate, dateStr) {
 }
 
 let seededInIsolate = false;
+let lastPrunedDate = '';
 
 async function ensureSeeded(db) {
   if (seededInIsolate) return;
   const now = new Date().toISOString();
+
+  // Ensure new bank & permanent deduplication tables exist seamlessly on existing D1 DBs
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS daily_assignments (
+      key TEXT PRIMARY KEY,
+      date TEXT NOT NULL,
+      year_level INTEGER NOT NULL,
+      puzzle_type TEXT NOT NULL,
+      bank_item_id TEXT,
+      puzzle_hash TEXT NOT NULL,
+      puzzle_json TEXT NOT NULL,
+      manual_lock INTEGER NOT NULL DEFAULT 0,
+      assigned_at TEXT NOT NULL
+    )`),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_daily_assignments_date ON daily_assignments (date)'),
+    db.prepare(`CREATE TABLE IF NOT EXISTS used_puzzle_hashes (
+      puzzle_hash TEXT PRIMARY KEY,
+      puzzle_type TEXT NOT NULL,
+      year_level INTEGER NOT NULL,
+      bank_item_id TEXT,
+      first_used_date TEXT NOT NULL,
+      recorded_at TEXT NOT NULL
+    )`),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_used_hashes_type_year ON used_puzzle_hashes (puzzle_type, year_level)'),
+  ]);
 
   const existing = await db.prepare('SELECT value FROM kv_state WHERE key = ?').bind('settings').first();
   if (!existing) {
@@ -117,16 +152,57 @@ async function ensureSeeded(db) {
       .prepare('INSERT OR IGNORE INTO kv_state (key, value, updated_at) VALUES (?, ?, ?)')
       .bind('settings', JSON.stringify(DEFAULT_SETTINGS), now)
       .run();
+  } else {
+    // One-time gentle upgrade of legacy defaults to Maths Daily + 60s Krillion timer
+    try {
+      const parsed = JSON.parse(existing.value);
+      let changed = false;
+      if (parsed.platformName === 'THE DAILY AXIOM') {
+        parsed.platformName = 'Maths Daily';
+        changed = true;
+      }
+      if (parsed.schoolSubtitle === 'Year 7–9 Daily Math & Logic Club' || parsed.schoolSubtitle === 'Year 7–9 Daily Maths & Logic Club') {
+        parsed.schoolSubtitle = 'Year 7–9 Daily Maths Quiz';
+        changed = true;
+      }
+      if (!parsed.krillionTimerSec || Number(parsed.krillionTimerSec) === 0) {
+        parsed.krillionTimerSec = 60;
+        changed = true;
+      }
+      if (changed) {
+        await db
+          .prepare('INSERT OR REPLACE INTO kv_state (key, value, updated_at) VALUES (?, ?, ?)')
+          .bind('settings', JSON.stringify({ ...DEFAULT_SETTINGS, ...parsed }), now)
+          .run();
+      }
+    } catch {
+      // keep existing
+    }
   }
 
   seededInIsolate = true;
+}
+
+// Prune full puzzle payloads older than 3 days (NEVER deletes used_puzzle_hashes!)
+async function pruneExpiredPayloads(db, todayDate) {
+  if (lastPrunedDate === todayDate) return;
+  const cutoff = getMinArchiveDate(todayDate);
+  await db.batch([
+    db.prepare('DELETE FROM daily_assignments WHERE date < ?').bind(cutoff),
+    db.prepare('DELETE FROM puzzle_configs WHERE substr(key, 1, 10) < ?').bind(cutoff),
+    db.prepare('DELETE FROM krillion_counts WHERE substr(bucket_key, 1, 10) < ?').bind(cutoff),
+  ]);
+  lastPrunedDate = todayDate;
 }
 
 async function getSettings(db) {
   const row = await db.prepare('SELECT value FROM kv_state WHERE key = ?').bind('settings').first();
   if (!row) return { ...DEFAULT_SETTINGS };
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(row.value) };
+    const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(row.value) };
+    // Enforce 60s Krillion timer minimum if unset
+    if (!merged.krillionTimerSec) merged.krillionTimerSec = 60;
+    return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -144,12 +220,144 @@ function toPublicSettings(s) {
   return pub;
 }
 
-async function getFullPuzzle(db, dateStr, yearLevel, puzzleType) {
+async function loadUsedSets(db) {
+  const { results } = await db.prepare('SELECT puzzle_hash, bank_item_id FROM used_puzzle_hashes').all();
+  const usedHashes = new Set();
+  const usedItemIds = new Set();
+  for (const r of results) {
+    if (r.puzzle_hash) usedHashes.add(r.puzzle_hash);
+    if (r.bank_item_id) usedItemIds.add(r.bank_item_id);
+  }
+  return { usedHashes, usedItemIds };
+}
+
+function generateUniqueFallbackPuzzle(dateStr, yearLevel, puzzleType, usedHashes) {
+  for (let off = 1; off <= 500; off++) {
+    const cand = generateDailyPuzzle(dateStr, yearLevel, puzzleType, off * 97 + yearLevel * 13);
+    const h = computePuzzleHash(puzzleType, cand);
+    if (!usedHashes.has(h)) {
+      return { puzzle: { ...cand, date: dateStr, bankExhausted: true }, hash: h };
+    }
+  }
+  const cand = generateDailyPuzzle(dateStr, yearLevel, puzzleType, Date.now() % 100000);
+  return { puzzle: { ...cand, date: dateStr, bankExhausted: true }, hash: computePuzzleHash(puzzleType, cand) };
+}
+
+// Get existing daily assignment (respecting teacher manual_lock!) OR auto-assign next unused puzzle from ICE-EM bank
+async function getOrAssignDailyPuzzle(db, dateStr, yearLevel, puzzleType) {
   const key = `${dateStr}|Y${yearLevel}|${puzzleType}`;
-  const row = await db.prepare('SELECT seed_offset, custom_override_json FROM puzzle_configs WHERE key = ?').bind(key).first();
-  const seedOffset = row ? Number(row.seed_offset || 0) : 0;
-  const customOverride = row?.custom_override_json ? JSON.parse(row.custom_override_json) : null;
-  return generateDailyPuzzle(dateStr, yearLevel, puzzleType, seedOffset, customOverride);
+  const existing = await db
+    .prepare('SELECT bank_item_id, puzzle_hash, puzzle_json, manual_lock FROM daily_assignments WHERE key = ?')
+    .bind(key)
+    .first();
+
+  if (existing) {
+    const parsed = JSON.parse(existing.puzzle_json);
+    return {
+      ...parsed,
+      date: dateStr,
+      manualLock: Boolean(existing.manual_lock),
+      bankItemId: existing.bank_item_id || null,
+      puzzleHash: existing.puzzle_hash,
+    };
+  }
+
+  // Not assigned yet -> draw next UNUSED entry from our ICE-EM bank (guaranteed never repeated!)
+  const { usedHashes, usedItemIds } = await loadUsedSets(db);
+  const picked = pickNextUnusedBankEntry(yearLevel, puzzleType, usedHashes, usedItemIds);
+
+  let puzzle;
+  let puzzleHash;
+  let bankItemId = null;
+
+  if (picked) {
+    puzzle = { ...picked.puzzle, date: dateStr };
+    puzzleHash = picked.hash;
+    bankItemId = picked.bankItemId;
+  } else {
+    const fb = generateUniqueFallbackPuzzle(dateStr, yearLevel, puzzleType, usedHashes);
+    puzzle = fb.puzzle;
+    puzzleHash = fb.hash;
+  }
+
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO daily_assignments
+         (key, date, year_level, puzzle_type, bank_item_id, puzzle_hash, puzzle_json, manual_lock, assigned_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
+      )
+      .bind(key, dateStr, yearLevel, puzzleType, bankItemId, puzzleHash, JSON.stringify(puzzle), now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO used_puzzle_hashes
+         (puzzle_hash, puzzle_type, year_level, bank_item_id, first_used_date, recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .bind(puzzleHash, puzzleType, yearLevel, bankItemId, dateStr, now),
+  ]);
+
+  // Re-read in case of concurrent first-of-day request so every student gets the exact same puzzle!
+  const finalRow = await db
+    .prepare('SELECT bank_item_id, puzzle_hash, puzzle_json, manual_lock FROM daily_assignments WHERE key = ?')
+    .bind(key)
+    .first();
+
+  if (finalRow) {
+    return {
+      ...JSON.parse(finalRow.puzzle_json),
+      date: dateStr,
+      manualLock: Boolean(finalRow.manual_lock),
+      bankItemId: finalRow.bank_item_id || null,
+      puzzleHash: finalRow.puzzle_hash,
+    };
+  }
+
+  return { ...puzzle, manualLock: false, bankItemId, puzzleHash };
+}
+
+// Get or assign daily non-repeating Maths Curiosity
+async function getOrAssignDailyCuriosity(db, dateStr) {
+  const key = `${dateStr}|Y0|curiosity`;
+  const existing = await db
+    .prepare('SELECT puzzle_json FROM daily_assignments WHERE key = ?')
+    .bind(key)
+    .first();
+  if (existing) return JSON.parse(existing.puzzle_json);
+
+  const { usedHashes, usedItemIds } = await loadUsedSets(db);
+  const picked = pickNextUnusedBankEntry(0, 'curiosity', usedHashes, usedItemIds);
+  const now = new Date().toISOString();
+
+  const curiosity = picked
+    ? picked.curiosity
+    : {
+        id: `cur-fallback-${dateStr}`,
+        q: 'Why does every multiple of 9 have digits that sum to a multiple of 9?',
+        a: 'Because every power of 10 leaves remainder 1 when divided by 9, so any number and its digit sum always share the same remainder modulo 9.',
+      };
+  const puzzleHash = picked ? picked.hash : computePuzzleHash('curiosity', curiosity);
+  const bankItemId = picked ? picked.bankItemId : null;
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO daily_assignments
+         (key, date, year_level, puzzle_type, bank_item_id, puzzle_hash, puzzle_json, manual_lock, assigned_at)
+         VALUES (?, ?, 0, 'curiosity', ?, ?, ?, 0, ?)`
+      )
+      .bind(key, dateStr, bankItemId, puzzleHash, JSON.stringify(curiosity), now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO used_puzzle_hashes
+         (puzzle_hash, puzzle_type, year_level, bank_item_id, first_used_date, recorded_at)
+         VALUES (?, 'curiosity', 0, ?, ?, ?)`
+      )
+      .bind(puzzleHash, bankItemId, dateStr, now),
+  ]);
+
+  return curiosity;
 }
 
 async function checkAdmin(request, db) {
@@ -169,25 +377,28 @@ export default {
       const db = env.DB;
       try {
         await ensureSeeded(db);
+        const today = getTodayDateString();
+        await pruneExpiredPayloads(db, today);
 
         // GET /api/bootstrap
         if (method === 'GET' && pathname === '/api/bootstrap') {
           const settings = await getSettings(db);
           return json({
             settings: toPublicSettings(settings),
-            todayDate: getTodayDateString(),
+            todayDate: today,
+            minArchiveDate: getMinArchiveDate(today),
+            maxArchiveDays: MAX_ARCHIVE_DAYS,
             puzzleTypes: PUZZLE_TYPES,
             puzzleMeta: PUZZLE_META,
           });
         }
 
-        // POST /api/students/signin
+        // POST /api/students/signin (Name + Year Level only; preserves progress seamlessly!)
         if (method === 'POST' && pathname === '/api/students/signin') {
           const settings = await getSettings(db);
           const body = await request.json().catch(() => ({}));
-          let { name, yearLevel, className, forceRandom } = body;
+          let { name, yearLevel, forceRandom } = body;
           const yr = [7, 8, 9].includes(Number(yearLevel)) ? Number(yearLevel) : 7;
-          className = String(className || `${yr}A`).trim().slice(0, 12) || `${yr}A`;
 
           if (!settings.allowCustomNames || forceRandom) {
             name = randomSafeName();
@@ -210,10 +421,6 @@ export default {
             .first();
 
           if (existing) {
-            if (existing.class_name !== className) {
-              await db.prepare('UPDATE students SET class_name = ? WHERE id = ?').bind(className, existing.id).run();
-              existing.class_name = className;
-            }
             return json({ student: rowToStudent(existing) });
           }
 
@@ -223,9 +430,9 @@ export default {
             .prepare(
               `INSERT INTO students
                (id, name, year_level, class_name, total_score, solved_count, streak, last_played_date, created_at)
-               VALUES (?, ?, ?, ?, 0, 0, 0, '', ?)`
+               VALUES (?, ?, ?, '', 0, 0, 0, '', ?)`
             )
-            .bind(id, name, yr, className, now)
+            .bind(id, name, yr, now)
             .run();
 
           const created = await db.prepare('SELECT * FROM students WHERE id = ?').bind(id).first();
@@ -240,23 +447,38 @@ export default {
           return json({ student: rowToStudent(row) });
         }
 
-        // GET /api/daily
+        // GET /api/daily (strictly today + past 3 days only!)
         if (method === 'GET' && pathname === '/api/daily') {
           const settings = await getSettings(db);
-          const today = getTodayDateString();
-          const dateStr = url.searchParams.get('date') || today;
+          let dateStr = url.searchParams.get('date') || today;
+          const minDate = getMinArchiveDate(today);
+          if (!isDateInStudentWindow(dateStr, today)) {
+            return json(
+              { error: `Only today and the past ${MAX_ARCHIVE_DAYS} days of puzzles are available.` },
+              410
+            );
+          }
+
           const yearLevel = [7, 8, 9].includes(Number(url.searchParams.get('year')))
             ? Number(url.searchParams.get('year'))
             : 7;
           const studentId = url.searchParams.get('studentId') || '';
 
-          const { results: subRows } = await db
-            .prepare('SELECT * FROM submissions WHERE date = ? AND year_level = ? AND is_archive = 0')
-            .bind(dateStr, yearLevel)
-            .all();
+          const [{ results: subRows }, curiosity] = await Promise.all([
+            db
+              .prepare('SELECT * FROM submissions WHERE date = ? AND year_level = ? AND is_archive = 0')
+              .bind(dateStr, yearLevel)
+              .all(),
+            getOrAssignDailyCuriosity(db, dateStr),
+          ]);
           const allSubs = subRows.map(rowToSubmission).filter(isRankedSubmission);
 
           const enabled = settings.enabledPuzzles || PUZZLE_TYPES;
+          // Ensure today's enabled puzzles are assigned in the rolling bank
+          for (const pt of enabled) {
+            await getOrAssignDailyPuzzle(db, dateStr, yearLevel, pt);
+          }
+
           const cards = enabled.map((pt) => {
             const subs = allSubs.filter((s) => s.puzzleType === pt);
             const mySub = studentId ? subs.find((s) => s.studentId === studentId) || null : null;
@@ -275,32 +497,41 @@ export default {
           return json({
             date: dateStr,
             todayDate: today,
+            minArchiveDate: minDate,
             isArchive: dateStr !== today,
             yearLevel,
+            curiosity,
             cards,
           });
         }
 
-        // GET /api/puzzle/:puzzleType
+        // GET /api/puzzle/:puzzleType (enforces 3-day window)
         if (method === 'GET' && pathname.startsWith('/api/puzzle/')) {
           const puzzleType = pathname.replace('/api/puzzle/', '');
           if (!PUZZLE_TYPES.includes(puzzleType)) {
             return json({ error: 'Unknown puzzle type.' }, 400);
           }
-          const dateStr = url.searchParams.get('date') || getTodayDateString();
+          const dateStr = url.searchParams.get('date') || today;
+          if (!isDateInStudentWindow(dateStr, today)) {
+            return json(
+              { error: `Puzzles older than ${MAX_ARCHIVE_DAYS} days have expired.` },
+              410
+            );
+          }
           const yearLevel = [7, 8, 9].includes(Number(url.searchParams.get('year')))
             ? Number(url.searchParams.get('year'))
             : 7;
-          const full = await getFullPuzzle(db, dateStr, yearLevel, puzzleType);
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yearLevel, puzzleType);
           return json({ puzzle: stripSecretsForStudent(full) });
         }
 
-        // POST /api/puzzle/equationle/guess
+        // POST /api/puzzle/equationle/guess (Numble)
         if (method === 'POST' && pathname === '/api/puzzle/equationle/guess') {
           const body = await request.json().catch(() => ({}));
-          const dateStr = String(body.date || getTodayDateString());
+          const dateStr = String(body.date || today);
+          if (!isDateInStudentWindow(dateStr, today)) return json({ error: 'This puzzle has expired.' }, 410);
           const yr = [7, 8, 9].includes(Number(body.yearLevel)) ? Number(body.yearLevel) : 7;
-          const full = await getFullPuzzle(db, dateStr, yr, 'equationle');
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yr, 'equationle');
           const result = evaluateEquationleGuess(body.guess, full.solution);
           if (!result.ok) return json({ error: result.error }, 400);
           const outOfTries = !result.won && Number(body.attemptNumber) >= full.maxAttempts;
@@ -310,16 +541,26 @@ export default {
           });
         }
 
-        // POST /api/puzzle/krillion/check
+        // POST /api/puzzle/krillion/check (3-Tier Hybrid Judge: Math -> Glossary -> Workers AI!)
         if (method === 'POST' && pathname === '/api/puzzle/krillion/check') {
           const body = await request.json().catch(() => ({}));
-          const dateStr = String(body.date || getTodayDateString());
+          const dateStr = String(body.date || today);
+          if (!isDateInStudentWindow(dateStr, today)) return json({ error: 'This puzzle has expired.' }, 410);
           const yr = [7, 8, 9].includes(Number(body.yearLevel)) ? Number(body.yearLevel) : 7;
-          const full = await getFullPuzzle(db, dateStr, yr, 'krillion');
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yr, 'krillion');
           const promptObj = full.prompts.find((p) => p.id === body.promptId);
           if (!promptObj) return json({ error: 'Prompt not found.' }, 404);
 
-          const check = validateKrillionAnswer(promptObj, body.answer);
+          let check = validateKrillionAnswer(promptObj, body.answer);
+
+          // Tier 3: Cloudflare Workers AI fallback for novel conceptual short answers!
+          if (!check.valid && check.needsAiJudge && env.AI) {
+            const aiVerdict = await judgeKrillionShortAnswerWithAI(env.AI, promptObj, body.answer, check.rubric);
+            if (aiVerdict) {
+              check = aiVerdict;
+            }
+          }
+
           if (!check.valid) {
             return json({
               valid: false,
@@ -328,6 +569,7 @@ export default {
               rarityLabel: 'Surface',
               peerMatches: 0,
               totalPeers: 0,
+              aiVerified: Boolean(check.aiVerified),
             });
           }
 
@@ -380,15 +622,17 @@ export default {
             rarityLabel,
             peerMatches: prevMatches,
             totalPeers: totalPeersBefore + 1,
+            aiVerified: Boolean(check.aiVerified),
           });
         }
 
         // POST /api/puzzle/target24/check
         if (method === 'POST' && pathname === '/api/puzzle/target24/check') {
           const body = await request.json().catch(() => ({}));
-          const dateStr = String(body.date || getTodayDateString());
+          const dateStr = String(body.date || today);
+          if (!isDateInStudentWindow(dateStr, today)) return json({ error: 'This puzzle has expired.' }, 410);
           const yr = [7, 8, 9].includes(Number(body.yearLevel)) ? Number(body.yearLevel) : 7;
-          const full = await getFullPuzzle(db, dateStr, yr, 'target24');
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yr, 'target24');
           const round = full.rounds[Number(body.roundIndex) || 0];
           if (!round) return json({ error: 'Round not found.' }, 404);
           return json(validateTarget24Expression(body.expression, round.cards, round.target));
@@ -397,9 +641,10 @@ export default {
         // POST /api/puzzle/target24/hint
         if (method === 'POST' && pathname === '/api/puzzle/target24/hint') {
           const body = await request.json().catch(() => ({}));
-          const dateStr = String(body.date || getTodayDateString());
+          const dateStr = String(body.date || today);
+          if (!isDateInStudentWindow(dateStr, today)) return json({ error: 'This puzzle has expired.' }, 410);
           const yr = [7, 8, 9].includes(Number(body.yearLevel)) ? Number(body.yearLevel) : 7;
-          const full = await getFullPuzzle(db, dateStr, yr, 'target24');
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yr, 'target24');
           const round = full.rounds[Number(body.roundIndex) || 0];
           if (!round) return json({ error: 'Round not found.' }, 404);
           const sol = round.sampleSolution || '';
@@ -413,9 +658,10 @@ export default {
         // POST /api/puzzle/calcudoku/check
         if (method === 'POST' && pathname === '/api/puzzle/calcudoku/check') {
           const body = await request.json().catch(() => ({}));
-          const dateStr = String(body.date || getTodayDateString());
+          const dateStr = String(body.date || today);
+          if (!isDateInStudentWindow(dateStr, today)) return json({ error: 'This puzzle has expired.' }, 410);
           const yr = [7, 8, 9].includes(Number(body.yearLevel)) ? Number(body.yearLevel) : 7;
-          const full = await getFullPuzzle(db, dateStr, yr, 'calcudoku');
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yr, 'calcudoku');
           const board = body.board;
           const n = full.size;
           if (!Array.isArray(board) || board.length !== n) return json({ error: 'Invalid board.' }, 400);
@@ -435,9 +681,10 @@ export default {
         // POST /api/puzzle/murdoku/verify
         if (method === 'POST' && pathname === '/api/puzzle/murdoku/verify') {
           const body = await request.json().catch(() => ({}));
-          const dateStr = String(body.date || getTodayDateString());
+          const dateStr = String(body.date || today);
+          if (!isDateInStudentWindow(dateStr, today)) return json({ error: 'This puzzle has expired.' }, 410);
           const yr = [7, 8, 9].includes(Number(body.yearLevel)) ? Number(body.yearLevel) : 7;
-          const full = await getFullPuzzle(db, dateStr, yr, 'murdoku');
+          const full = await getOrAssignDailyPuzzle(db, dateStr, yr, 'murdoku');
           const placements = Array.isArray(body.placements) ? body.placements : [];
 
           let correctPlacements = 0;
@@ -486,7 +733,6 @@ export default {
           if (!sRow) return json({ error: 'Student not found.' }, 404);
           const student = rowToStudent(sRow);
 
-          const today = getTodayDateString();
           const dateStr = String(date || today);
           const isArchive = dateStr !== today ? 1 : 0;
           const cleanScore = Math.max(0, Math.round(Number(score) || 0));
@@ -517,7 +763,7 @@ export default {
                   puzzleType,
                   student.id,
                   student.name,
-                  student.className,
+                  student.className || '',
                   cleanScore,
                   cleanTime,
                   Number(attempts) || 1,
@@ -575,13 +821,13 @@ export default {
           const scope = url.searchParams.get('scope') || 'today';
           const puzzle = url.searchParams.get('puzzle') || 'all';
           const sort = url.searchParams.get('sort') || 'score';
-          const dateStr = url.searchParams.get('date') || getTodayDateString();
+          const dateStr = url.searchParams.get('date') || today;
 
           const { results: stuRows } = await db
             .prepare('SELECT * FROM students WHERE year_level = ?')
             .bind(yearLevel)
             .all();
-          const students = stuRows.map(rowToStudent).filter(s => isRankedStudent(s.id));
+          const students = stuRows.map(rowToStudent).filter((s) => isRankedStudent(s.id));
 
           if (scope === 'today') {
             const { results: subRows } = await db
@@ -600,7 +846,7 @@ export default {
                 map.set(s.studentId, {
                   studentId: s.studentId,
                   name: s.studentName,
-                  className: s.className,
+                  className: s.className || '',
                   yearLevel,
                   score: 0,
                   totalTimeSec: 0,
@@ -641,7 +887,7 @@ export default {
             return {
               studentId: s.id,
               name: s.name,
-              className: s.className,
+              className: s.className || '',
               yearLevel,
               score: s.totalScore,
               puzzlesSolved: s.solvedCount,
@@ -682,23 +928,31 @@ export default {
 
           if (method === 'GET' && pathname === '/api/admin/overview') {
             const settings = await getSettings(db);
-            const dateStr = url.searchParams.get('date') || getTodayDateString();
+            const dateStr = url.searchParams.get('date') || today;
             const previews = {};
             for (const pt of PUZZLE_TYPES) {
               previews[pt] = {
-                7: await getFullPuzzle(db, dateStr, 7, pt),
-                8: await getFullPuzzle(db, dateStr, 8, pt),
-                9: await getFullPuzzle(db, dateStr, 9, pt),
+                7: await getOrAssignDailyPuzzle(db, dateStr, 7, pt),
+                8: await getOrAssignDailyPuzzle(db, dateStr, 8, pt),
+                9: await getOrAssignDailyPuzzle(db, dateStr, 9, pt),
               };
             }
-            const { results: stuRows } = await db.prepare('SELECT * FROM students ORDER BY year_level ASC, total_score DESC').all();
-            const { results: subRows } = await db.prepare('SELECT * FROM submissions ORDER BY timestamp DESC LIMIT 60').all();
+            const [{ usedHashes, usedItemIds }, { results: stuRows }, { results: subRows }, curiosity] = await Promise.all([
+              loadUsedSets(db),
+              db.prepare('SELECT * FROM students ORDER BY year_level ASC, total_score DESC').all(),
+              db.prepare('SELECT * FROM submissions ORDER BY timestamp DESC LIMIT 60').all(),
+              getOrAssignDailyCuriosity(db, dateStr),
+            ]);
+            const bankStatus = computeBankStatus(usedHashes, usedItemIds);
             return json({
               date: dateStr,
-              todayDate: getTodayDateString(),
+              todayDate: today,
+              minArchiveDate: getMinArchiveDate(today),
               settings,
               puzzleMeta: PUZZLE_META,
               previews,
+              curiosity,
+              bankStatus,
               students: stuRows.map(rowToStudent),
               recentSubmissions: subRows.map(rowToSubmission),
             });
@@ -715,6 +969,8 @@ export default {
                 } else if (k === 'teacherPin') {
                   const p = String(patch[k]).trim();
                   if (p.length >= 3) settings.teacherPin = p;
+                } else if (k === 'krillionTimerSec') {
+                  settings.krillionTimerSec = Math.max(15, Number(patch[k]) || 60);
                 } else {
                   settings[k] = patch[k];
                 }
@@ -724,50 +980,152 @@ export default {
             return json({ settings });
           }
 
+          // Teacher manually switches to next UNUSED bank puzzle -> locks date (manual_lock = 1)
           if (method === 'POST' && pathname === '/api/admin/puzzle/reroll') {
             const body = await request.json().catch(() => ({}));
             const { date, yearLevel, puzzleType } = body;
             if (!PUZZLE_TYPES.includes(puzzleType)) return json({ error: 'Invalid puzzle type.' }, 400);
-            const dateStr = String(date || getTodayDateString());
+            const dateStr = String(date || today);
             const yr = [7, 8, 9].includes(Number(yearLevel)) ? Number(yearLevel) : 7;
             const key = `${dateStr}|Y${yr}|${puzzleType}`;
-            const cur = await db.prepare('SELECT seed_offset FROM puzzle_configs WHERE key = ?').bind(key).first();
-            const nextOffset = Number(cur?.seed_offset || 0) + 1;
-            await db
-              .prepare(
-                `INSERT OR REPLACE INTO puzzle_configs (key, seed_offset, custom_override_json, updated_at)
-                 VALUES (?, ?, NULL, ?)`
-              )
-              .bind(key, nextOffset, new Date().toISOString())
-              .run();
-            const puzzle = await getFullPuzzle(db, dateStr, yr, puzzleType);
-            return json({ puzzle });
+
+            const { usedHashes, usedItemIds } = await loadUsedSets(db);
+            const picked = pickNextUnusedBankEntry(yr, puzzleType, usedHashes, usedItemIds);
+
+            let puzzle;
+            let puzzleHash;
+            let bankItemId = null;
+            if (picked) {
+              puzzle = { ...picked.puzzle, date: dateStr };
+              puzzleHash = picked.hash;
+              bankItemId = picked.bankItemId;
+            } else {
+              const fb = generateUniqueFallbackPuzzle(dateStr, yr, puzzleType, usedHashes);
+              puzzle = fb.puzzle;
+              puzzleHash = fb.hash;
+            }
+
+            const now = new Date().toISOString();
+            await db.batch([
+              db
+                .prepare(
+                  `INSERT OR REPLACE INTO daily_assignments
+                   (key, date, year_level, puzzle_type, bank_item_id, puzzle_hash, puzzle_json, manual_lock, assigned_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+                )
+                .bind(key, dateStr, yr, puzzleType, bankItemId, puzzleHash, JSON.stringify(puzzle), now),
+              db
+                .prepare(
+                  `INSERT OR IGNORE INTO used_puzzle_hashes
+                   (puzzle_hash, puzzle_type, year_level, bank_item_id, first_used_date, recorded_at)
+                   VALUES (?, ?, ?, ?, ?, ?)`
+                )
+                .bind(puzzleHash, puzzleType, yr, bankItemId, dateStr, now),
+            ]);
+
+            return json({ puzzle: { ...puzzle, manualLock: true, bankItemId, puzzleHash } });
           }
 
+          // Teacher manually overrides a date's puzzle -> enforces ZERO DUPLICATES + sets manual_lock = 1!
           if (method === 'PUT' && pathname === '/api/admin/puzzle/override') {
             const body = await request.json().catch(() => ({}));
             const { date, yearLevel, puzzleType, customOverride } = body;
             if (!PUZZLE_TYPES.includes(puzzleType)) return json({ error: 'Invalid puzzle type.' }, 400);
-            const dateStr = String(date || getTodayDateString());
+            const dateStr = String(date || today);
             const yr = [7, 8, 9].includes(Number(yearLevel)) ? Number(yearLevel) : 7;
+            const key = `${dateStr}|Y${yr}|${puzzleType}`;
 
-            if (customOverride && puzzleType === 'equationle' && customOverride.solution) {
+            if (!customOverride) {
+              // Unlock & replace with next unused bank puzzle (still never reuses a past hash!)
+              const { usedHashes, usedItemIds } = await loadUsedSets(db);
+              const picked = pickNextUnusedBankEntry(yr, puzzleType, usedHashes, usedItemIds);
+              let puzzle;
+              let puzzleHash;
+              let bankItemId = null;
+              if (picked) {
+                puzzle = { ...picked.puzzle, date: dateStr };
+                puzzleHash = picked.hash;
+                bankItemId = picked.bankItemId;
+              } else {
+                const fb = generateUniqueFallbackPuzzle(dateStr, yr, puzzleType, usedHashes);
+                puzzle = fb.puzzle;
+                puzzleHash = fb.hash;
+              }
+              const now = new Date().toISOString();
+              await db.batch([
+                db
+                  .prepare(
+                    `INSERT OR REPLACE INTO daily_assignments
+                     (key, date, year_level, puzzle_type, bank_item_id, puzzle_hash, puzzle_json, manual_lock, assigned_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
+                  )
+                  .bind(key, dateStr, yr, puzzleType, bankItemId, puzzleHash, JSON.stringify(puzzle), now),
+                db
+                  .prepare(
+                    `INSERT OR IGNORE INTO used_puzzle_hashes
+                     (puzzle_hash, puzzle_type, year_level, bank_item_id, first_used_date, recorded_at)
+                     VALUES (?, ?, ?, ?, ?, ?)`
+                  )
+                  .bind(puzzleHash, puzzleType, yr, bankItemId, dateStr, now),
+              ]);
+              return json({ puzzle: { ...puzzle, manualLock: false, bankItemId } });
+            }
+
+            if (puzzleType === 'equationle' && customOverride.solution) {
               const check = evaluateEquationleGuess(customOverride.solution, customOverride.solution);
               if (!check.ok) return json({ error: `Invalid equation: ${check.error}` }, 400);
             }
 
-            const key = `${dateStr}|Y${yr}|${puzzleType}`;
-            const cur = await db.prepare('SELECT seed_offset FROM puzzle_configs WHERE key = ?').bind(key).first();
-            const seedOffset = Number(cur?.seed_offset || 0);
-            await db
-              .prepare(
-                `INSERT OR REPLACE INTO puzzle_configs (key, seed_offset, custom_override_json, updated_at)
-                 VALUES (?, ?, ?, ?)`
-              )
-              .bind(key, seedOffset, customOverride ? JSON.stringify(customOverride) : null, new Date().toISOString())
-              .run();
-            const puzzle = await getFullPuzzle(db, dateStr, yr, puzzleType);
-            return json({ puzzle });
+            const existingPuzzle = await getOrAssignDailyPuzzle(db, dateStr, yr, puzzleType);
+            let nextPuzzle;
+            if (puzzleType === 'equationle') {
+              nextPuzzle = generateDailyPuzzle(dateStr, yr, 'equationle', 0, customOverride);
+            } else if (puzzleType === 'target24') {
+              nextPuzzle = generateDailyPuzzle(dateStr, yr, 'target24', 0, customOverride);
+            } else if (puzzleType === 'murdoku') {
+              nextPuzzle = {
+                ...existingPuzzle,
+                caseTitle: customOverride.caseTitle || existingPuzzle.caseTitle,
+                caseStory: customOverride.caseStory || existingPuzzle.caseStory,
+                isCustom: true,
+              };
+            } else {
+              nextPuzzle = { ...existingPuzzle, ...customOverride, isCustom: true };
+            }
+
+            const nextHash = computePuzzleHash(puzzleType, nextPuzzle);
+            const dupRow = await db
+              .prepare('SELECT first_used_date FROM used_puzzle_hashes WHERE puzzle_hash = ?')
+              .bind(nextHash)
+              .first();
+            if (dupRow && dupRow.first_used_date !== dateStr) {
+              return json(
+                {
+                  error: `This exact puzzle was already used on ${dupRow.first_used_date}. All puzzles must be unique — please enter a fresh puzzle.`,
+                },
+                409
+              );
+            }
+
+            const now = new Date().toISOString();
+            await db.batch([
+              db
+                .prepare(
+                  `INSERT OR REPLACE INTO daily_assignments
+                   (key, date, year_level, puzzle_type, bank_item_id, puzzle_hash, puzzle_json, manual_lock, assigned_at)
+                   VALUES (?, ?, ?, ?, NULL, ?, ?, 1, ?)`
+                )
+                .bind(key, dateStr, yr, puzzleType, nextHash, JSON.stringify(nextPuzzle), now),
+              db
+                .prepare(
+                  `INSERT OR IGNORE INTO used_puzzle_hashes
+                   (puzzle_hash, puzzle_type, year_level, bank_item_id, first_used_date, recorded_at)
+                   VALUES (?, ?, ?, NULL, ?, ?)`
+                )
+                .bind(nextHash, puzzleType, yr, dateStr, now),
+            ]);
+
+            return json({ puzzle: { ...nextPuzzle, manualLock: true, isCustom: true } });
           }
 
           if (pathname.startsWith('/api/admin/students/')) {
@@ -784,7 +1142,6 @@ export default {
               if (!row) return json({ error: 'Student not found.' }, 404);
               const body = await request.json().catch(() => ({}));
               let name = row.name;
-              let className = row.class_name;
               let yearLevel = Number(row.year_level);
 
               if (body.name !== undefined) {
@@ -792,13 +1149,12 @@ export default {
                 if (clean.length < 2) return json({ error: 'Name too short.' }, 400);
                 name = clean;
               }
-              if (body.className !== undefined) className = String(body.className).trim().slice(0, 12);
               if ([7, 8, 9].includes(Number(body.yearLevel))) yearLevel = Number(body.yearLevel);
 
               await db.batch([
                 db
-                  .prepare('UPDATE students SET name = ?, class_name = ?, year_level = ? WHERE id = ?')
-                  .bind(name, className, yearLevel, id),
+                  .prepare('UPDATE students SET name = ?, year_level = ? WHERE id = ?')
+                  .bind(name, yearLevel, id),
                 db.prepare('UPDATE submissions SET student_name = ? WHERE student_id = ?').bind(name, id),
               ]);
               const updated = await db.prepare('SELECT * FROM students WHERE id = ?').bind(id).first();

@@ -1,4 +1,4 @@
--- THE DAILY AXIOM Cloudflare D1 Schema (Strongly Consistent SQLite)
+-- Maths Daily (daily-axiom) Cloudflare D1 Schema (Strongly Consistent SQLite)
 
 CREATE TABLE IF NOT EXISTS kv_state (
   key TEXT PRIMARY KEY,
@@ -13,11 +13,38 @@ CREATE TABLE IF NOT EXISTS puzzle_configs (
   updated_at TEXT NOT NULL
 );
 
+-- Active rolling daily assignments (pruned automatically once older than 3 days)
+CREATE TABLE IF NOT EXISTS daily_assignments (
+  key TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  year_level INTEGER NOT NULL,
+  puzzle_type TEXT NOT NULL,
+  bank_item_id TEXT,
+  puzzle_hash TEXT NOT NULL,
+  puzzle_json TEXT NOT NULL,
+  manual_lock INTEGER NOT NULL DEFAULT 0,
+  assigned_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_daily_assignments_date ON daily_assignments (date);
+
+-- PERMANENT deduplication ledger: NEVER pruned, guarantees zero repeated puzzles forever
+CREATE TABLE IF NOT EXISTS used_puzzle_hashes (
+  puzzle_hash TEXT PRIMARY KEY,
+  puzzle_type TEXT NOT NULL,
+  year_level INTEGER NOT NULL,
+  bank_item_id TEXT,
+  first_used_date TEXT NOT NULL,
+  recorded_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_used_hashes_type_year ON used_puzzle_hashes (puzzle_type, year_level);
+
 CREATE TABLE IF NOT EXISTS students (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   year_level INTEGER NOT NULL,
-  class_name TEXT NOT NULL,
+  class_name TEXT NOT NULL DEFAULT '',
   total_score INTEGER NOT NULL DEFAULT 0,
   solved_count INTEGER NOT NULL DEFAULT 0,
   streak INTEGER NOT NULL DEFAULT 0,
@@ -32,7 +59,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   puzzle_type TEXT NOT NULL,
   student_id TEXT NOT NULL,
   student_name TEXT NOT NULL,
-  class_name TEXT NOT NULL,
+  class_name TEXT NOT NULL DEFAULT '',
   score INTEGER NOT NULL,
   time_sec INTEGER NOT NULL,
   attempts INTEGER NOT NULL,

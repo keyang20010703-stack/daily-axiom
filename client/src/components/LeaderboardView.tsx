@@ -161,7 +161,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                   <span className="tag" style={{ color: medalColor, borderColor: `${medalColor}55` }}>
                     <Award size={12} /> #{idx + 1} IN YEAR {year}
                   </span>
-                  <span className="tag">{row.className} · {row.puzzlesSolved} solved</span>
+                  <span className="tag">Year {year} · {row.puzzlesSolved} solved</span>
                 </div>
                 <div className="font-serif" style={{ fontSize: 21, fontWeight: 800 }}>
                   {row.name} {isMe && <span className="tag tag-emerald">YOU</span>}
@@ -208,7 +208,6 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
               <tr>
                 <th style={{ width: 70 }}>Rank</th>
                 <th>Student</th>
-                <th>Class</th>
                 <th>Score</th>
                 <th>{scope === 'today' ? 'Total time' : 'Average time'}</th>
                 <th>Puzzles Solved</th>
@@ -225,7 +224,6 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                       <strong>{row.name}</strong>{' '}
                       {isMe && <span className="tag tag-emerald">YOU</span>}
                     </td>
-                    <td><span className="tag">{row.className}</span></td>
                     <td className="font-mono" style={{ fontWeight: 800, color: 'var(--ink)' }}>
                       {row.score.toLocaleString()}
                     </td>

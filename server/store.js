@@ -16,20 +16,20 @@ function ensureDir() {
 function createInitialDb() {
   return {
     settings: {
-      platformName: 'THE DAILY AXIOM',
-      schoolSubtitle: 'Year 7–9 Daily Maths & Logic Club',
+      platformName: 'Maths Daily',
+      schoolSubtitle: 'Year 7–9 Daily Maths Quiz',
       teacherPin: '2026',
-      enabledPuzzles: [...PUZZLE_TYPES], // Teacher can toggle any subset on/off!
+      enabledPuzzles: [...PUZZLE_TYPES],
       allowArchive: true,
       allowCustomNames: true,
       profanityFilter: true,
-      krillionTimerSec: 0, // 0 = untimed/speed-tracked, or 25/45 for Krillion blitz clock
+      krillionTimerSec: 60,
     },
-    // Key format: `${date}|Y${yearLevel}|${puzzleType}` -> { seedOffset, customOverride }
+    dailyAssignments: {},
+    usedPuzzleHashes: {},
     puzzleConfigs: {},
     students: [],
     submissions: [],
-    // Key format: `${date}|Y${yearLevel}|${promptId}` -> { [normalizedAnswer]: count }
     krillionCounts: {},
   };
 }
@@ -46,10 +46,14 @@ export function loadDb() {
   }
   try {
     dbCache = JSON.parse(fs.readFileSync(DB_PATH, 'utf-8'));
-    if (!dbCache.settings) {
-      dbCache = createInitialDb();
-      saveDb(dbCache);
+    if (!dbCache.settings) dbCache = createInitialDb();
+    if (!dbCache.dailyAssignments) dbCache.dailyAssignments = {};
+    if (!dbCache.usedPuzzleHashes) dbCache.usedPuzzleHashes = {};
+    if (dbCache.settings.platformName === 'THE DAILY AXIOM') {
+      dbCache.settings.platformName = 'Maths Daily';
+      dbCache.settings.schoolSubtitle = 'Year 7–9 Daily Maths Quiz';
     }
+    if (!dbCache.settings.krillionTimerSec) dbCache.settings.krillionTimerSec = 60;
     return dbCache;
   } catch {
     dbCache = createInitialDb();

@@ -37,6 +37,7 @@ interface PromptLog {
   rarityLabel: string;
   reason: string;
   peerMatches: number;
+  aiVerified?: boolean;
 }
 
 export const KrillionGame: React.FC<Props> = ({
@@ -87,26 +88,28 @@ export const KrillionGame: React.FC<Props> = ({
     setInput(saved.input);
   },setElapsedSec);
 
-  // Optional Teacher-configured per-prompt Blitz timer
+  // Fixed 60-second countdown per question (configurable in Teacher Studio, default 60s)
+  const promptTimerLimit = Math.max(15, Number(settings.krillionTimerSec) || 60);
+
   useEffect(() => {
-    if (!puzzle || finished || lastResult || !settings.krillionTimerSec) {
+    if (!puzzle || finished || lastResult) {
       setPromptCountdown(null);
       return;
     }
-    setPromptCountdown(settings.krillionTimerSec);
+    setPromptCountdown(promptTimerLimit);
     const t = window.setInterval(() => {
       setPromptCountdown((prev) => {
         if (prev === null) return null;
         if (prev <= 1) {
           window.clearInterval(t);
-          handleSkipPrompt();
+          handleSkipPrompt(true);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(t);
-  }, [stepIdx, puzzle, finished, lastResult, settings.krillionTimerSec]);
+  }, [stepIdx, puzzle, finished, lastResult, promptTimerLimit]);
 
   useEffect(() => {
     if (!lastResult && !finished) {
@@ -171,18 +174,20 @@ export const KrillionGame: React.FC<Props> = ({
     }
   };
 
-  const handleSkipPrompt = () => {
+  const handleSkipPrompt = (timedOut = false) => {
     if (!puzzle || lastResult) return;
     diveSfx.surfaceBounce();
     const p = puzzle.prompts[stepIdx];
     const entry: PromptLog = {
       promptId: p.id,
       tier: p.tier,
-      answer: '(Skipped)',
+      answer: timedOut ? '(Time up)' : '(Skipped)',
       valid: false,
       depth: 0,
-      rarityLabel: 'Skipped',
-      reason: 'Stayed at current depth for this layer.',
+      rarityLabel: timedOut ? 'Time Up' : 'Skipped',
+      reason: timedOut
+        ? `60-second timer expired — stayed at current depth for this layer.`
+        : 'Stayed at current depth for this layer.',
       peerMatches: 0,
     };
     setLogs((prev) => [...prev, entry]);
@@ -235,6 +240,7 @@ export const KrillionGame: React.FC<Props> = ({
         rarityLabel: res.rarityLabel,
         reason: res.reason,
         peerMatches: res.peerMatches,
+        aiVerified: res.aiVerified,
       };
       setLogs((prev) => [...prev, entry]);
       setLastResult(entry);
@@ -257,7 +263,7 @@ export const KrillionGame: React.FC<Props> = ({
   const shareBars = logs
     .map((l) => (l.depth >= 750 ? '🌊' : l.depth >= 500 ? '🔵' : l.valid ? '🩵' : '⚪'))
     .join('');
-  const shareText = `THE DAILY AXIOM • Math Krillion (${date})\nYear ${student.yearLevel} • ${currentZone.name} (${totalDepth}m) • ⏱ ${formatTime(elapsedSec)}\n${shareBars}`;
+  const shareText = `Maths Daily • Math Krillion (${date})\nYear ${student.yearLevel} • ${currentZone.name} (${totalDepth}m) • ⏱ ${formatTime(elapsedSec)}\n${shareBars}`;
 
   const milestones = logs
     .filter((l) => l.valid)
@@ -343,13 +349,48 @@ export const KrillionGame: React.FC<Props> = ({
               marginBottom: 18,
               background: 'var(--krillion-card-bg)',
               boxShadow: '0 8px 28px rgba(10, 35, 62, 0.14)',
+              overflow: 'hidden',
+              position: 'relative',
             }}
           >
+            {/* 60-Second Countdown Progress Bar */}
+            {promptCountdown !== null && !lastResult && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 5,
+                  background: 'var(--border)',
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${Math.max(0, Math.min(100, (promptCountdown / promptTimerLimit) * 100))}%`,
+                    background:
+                      promptCountdown <= 10
+                        ? '#e11d48'
+                        : promptCountdown <= 20
+                          ? '#d97706'
+                          : '#1A6B8A',
+                    transition: 'width 0.9s linear, background 0.3s ease',
+                  }}
+                />
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span className="tag tag-teal">
                   <Compass size={12} /> DIVE {stepIdx + 1} OF {puzzle.prompts.length} • {currentPrompt.tier}
                 </span>
+                {(currentPrompt.isShortAnswer || currentPrompt.family === 'concept_short_answer') && (
+                  <span className="tag tag-amber">
+                    <Sparkles size={11} /> Short Answer · AI Judge
+                  </span>
+                )}
                 {/* Step dots */}
                 <div style={{ display: 'flex', gap: 5 }}>
                   {puzzle.prompts.map((_, i) => (
@@ -373,7 +414,12 @@ export const KrillionGame: React.FC<Props> = ({
                 </div>
               </div>
               {promptCountdown !== null && (
-                <span className={`tag font-mono ${promptCountdown <= 8 ? 'tag-crimson' : 'tag-amber'}`}>
+                <span
+                  className={`tag font-mono ${
+                    promptCountdown <= 10 ? 'tag-crimson' : promptCountdown <= 20 ? 'tag-amber' : 'tag-teal'
+                  }`}
+                  style={{ fontSize: 13, fontWeight: 800 }}
+                >
                   ⏱ {promptCountdown}s left
                 </span>
               )}
@@ -433,7 +479,7 @@ export const KrillionGame: React.FC<Props> = ({
                 )}
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={handleSkipPrompt}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => handleSkipPrompt(false)}>
                     <SkipForward size={14} /> Skip Layer (0m)
                   </button>
                 </div>
@@ -464,6 +510,11 @@ export const KrillionGame: React.FC<Props> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, color: 'var(--tint-teal-fg)', fontSize: 15, flexWrap: 'wrap' }}>
                       {lastResult.valid ? <CheckCircle2 size={18} color="var(--emerald)" /> : null}
                       <span>{lastResult.rarityLabel}</span>
+                      {lastResult.valid && lastResult.aiVerified && (
+                        <span className="tag tag-emerald">
+                          <Sparkles size={11} /> AI Verified
+                        </span>
+                      )}
                       {lastResult.valid && lastResult.peerMatches === 0 && (
                         <span className="tag tag-amber">
                           <Sparkles size={11} /> 0 Classmates Picked This!

@@ -15,5 +15,8 @@
       "database_name": "daily-axiom-db",
       "database_id": "123e665a-76c2-468f-87db-e89ec2b531b3"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }

@@ -1,4 +1,4 @@
-import {EditionArt} from './EditionArt';
+import { EditionArt } from './EditionArt';
 import React, { useState } from 'react';
 import { Shuffle, ArrowRight, Sparkles, BookOpen } from 'lucide-react';
 import { api } from '../api';
@@ -17,12 +17,9 @@ const randomName = () =>
 
 export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, onOpenAdmin }) => {
   const [yearLevel, setYearLevel] = useState<YearLevel>(8);
-  const [classSuffix, setClassSuffix] = useState('A');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  const className = `${yearLevel}${classSuffix}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,7 +29,6 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
       const res = await api.signIn({
         name: settings.allowCustomNames ? name : '',
         yearLevel,
-        className,
         forceRandom: !settings.allowCustomNames,
       });
       onSignedIn(res.student);
@@ -66,13 +62,21 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
             {settings.platformName}
           </h1>
           <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--ink-soft)' }}>
-            Five daily puzzles. A separate edition for each year level.
+            Five daily puzzles.
           </p>
         </div>
 
-        <div className="frontispiece">{(['equationle','krillion','target24','calcudoku','murdoku'] as const).map(id=><div key={id}><EditionArt id={id}/></div>)}</div><form onSubmit={handleSubmit}>
+        <div className="frontispiece">
+          {(['equationle', 'krillion', 'target24', 'calcudoku', 'murdoku'] as const).map((id) => (
+            <div key={id}>
+              <EditionArt id={id} />
+            </div>
+          ))}
+        </div>
+
+        <form onSubmit={handleSubmit}>
           {/* Step 1: Year Level */}
-          <div style={{ marginBottom: 18 }}>
+          <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>
               1. Choose your year level
             </label>
@@ -83,48 +87,28 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
                   type="button"
                   onClick={() => setYearLevel(yr)}
                   className={`btn ${yearLevel === yr ? 'btn-ink' : 'btn-outline'}`}
-                  style={{ padding: '12px 8px', flexDirection: 'column', gap: 2 }}
+                  style={{ padding: '13px 8px', fontSize: 16 }}
                 >
-                  <span style={{ fontSize: 16 }}>Year {yr}</span>
-                  <span style={{ fontSize: 11, opacity: 0.78, fontWeight: 500 }}>
-                    {yr === 7 ? 'Foundation' : yr === 8 ? 'Core+' : 'Extension'}
-                  </span>
+                  Year {yr}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Step 2: Class Section */}
-          <div style={{ marginBottom: 18 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>
-              2. Class Group
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
-              {['A', 'B', 'C', 'D', 'E'].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`btn btn-sm ${classSuffix === s ? 'btn-ink' : 'btn-outline'}`}
-                  onClick={() => setClassSuffix(s)}
-                >
-                  {yearLevel}{s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Step 3: Name */}
+          {/* Step 2: Name */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>
-              3. Nickname
+              2. Nickname
             </label>
             {settings.allowCustomNames ? (
               <div style={{ display: 'flex', gap: 8 }}>
-                <input style={{minWidth:0}}
-                  aria-label="Nickname" type="text"
+                <input
+                  style={{ minWidth: 0 }}
+                  aria-label="Nickname"
+                  type="text"
                   className="input"
                   maxLength={22}
-                  placeholder="Choose a nickname"
+                  placeholder="Enter your name to keep your progress"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoFocus
@@ -168,7 +152,7 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
             style={{ width: '100%', padding: '13px 18px', fontSize: 15 }}
             disabled={loading || (settings.allowCustomNames && name.trim().length < 2)}
           >
-            {loading ? 'Opening Edition...' : `Open Today's Year ${yearLevel} Edition`} <ArrowRight size={17} />
+            {loading ? 'Opening Edition...' : `Open Today's Year ${yearLevel} Quiz`} <ArrowRight size={17} />
           </button>
         </form>
 

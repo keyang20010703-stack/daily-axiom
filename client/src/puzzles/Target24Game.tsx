@@ -143,7 +143,7 @@ export const Target24Game: React.FC<Props> = ({
     }
   };
 
-  const shareText = `THE DAILY AXIOM • Target 24 (${date})\nYear ${student.yearLevel} • 3/3 Escalating Rounds Solved! • ⏱ ${formatTime(elapsedSec)}\nScore: ${finished?.score ?? 0} 🎯🎯🎯`;
+  const shareText = `Maths Daily • Target 24 (${date})\nYear ${student.yearLevel} • 3/3 Escalating Rounds Solved! • ⏱ ${formatTime(elapsedSec)}\nScore: ${finished?.score ?? 0} 🎯🎯🎯`;
 
   return (
     <div className="container" style={{ maxWidth: 740 }}>

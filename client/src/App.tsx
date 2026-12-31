@@ -28,7 +28,7 @@ export const App: React.FC = () => {
       setSelectedDate((prev) => prev || b.todayDate);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to reach The Daily Axiom server.');
+      setError(e instanceof Error ? e.message : 'Unable to reach Maths Daily server.');
     }
   };
 
@@ -109,7 +109,7 @@ export const App: React.FC = () => {
   if (!bootstrap) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }} className="font-serif">
-        Loading The Daily Axiom...
+        Loading Maths Daily...
       </div>
     );
   }

@@ -127,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div style={{ lineHeight: 1.2 }}>
                 <div className="student-pill-name" style={{ fontSize: 13, fontWeight: 800 }}>{student.name}</div>
                 <div style={{ fontSize: 11, color: 'var(--ink-soft)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>Year {student.yearLevel} ({student.className})</span>
+                  <span>Year {student.yearLevel}</span>
                   <span>•</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: 'var(--crimson)', fontWeight: 700 }}>
                     <Flame size={12} /> {student.streak}d

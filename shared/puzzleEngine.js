@@ -491,7 +491,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         prompt: endsIn
           ? `Name ANY prime number between ${lo} and ${hi} that ends in the digit ${endsIn}.`
           : `Name ANY prime number between ${lo} and ${hi}.`,
-        placeholder: 'e.g. 73',
+        placeholder: 'Type a prime number...',
         params: { lo, hi, endsIn },
         hint: 'Avoid obvious small primes — rarer valid primes dive much deeper!',
       };
@@ -499,7 +499,10 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
 
     if (family === 'multiple_not') {
       const m = yearLevel === 7 ? pick(yrRng, [3, 4, 6]) : yearLevel === 8 ? pick(yrRng, [6, 7, 8]) : pick(yrRng, [7, 9, 11]);
-      const ban = yearLevel === 7 ? m * 2 : yearLevel === 8 ? pick(yrRng, [4, 5, 9].filter((x) => x !== m)) : pick(yrRng, [2, 3, 5]);
+      // Ensure ban NEVER divides m (so multiples of m not divisible by ban are guaranteed plentiful!)
+      const rawBans = yearLevel === 7 ? [m * 2] : yearLevel === 8 ? [4, 5, 9] : [2, 3, 5, 4];
+      const validBans = rawBans.filter((x) => m % x !== 0);
+      const ban = pick(yrRng, validBans);
       const lo = yearLevel === 7 ? 20 : yearLevel === 8 ? 50 : 120;
       const hi = yearLevel === 7 ? 120 : yearLevel === 8 ? 280 : 550;
       return {
@@ -507,7 +510,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         tier,
         family,
         prompt: `Name ANY multiple of ${m} between ${lo} and ${hi} that is NOT divisible by ${ban}.`,
-        placeholder: `e.g. ${m * 7}`,
+        placeholder: 'Type a valid integer...',
         params: { m, ban, lo, hi },
         hint: `Must divide evenly by ${m}, but leave a remainder when divided by ${ban}.`,
       };
@@ -525,7 +528,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         prompt: parity
           ? `Name ANY ${parity} integer between ${lo} and ${hi} whose digits add up to ${sum}.`
           : `Name ANY integer between ${lo} and ${hi} whose digits add up to ${sum}.`,
-        placeholder: yearLevel === 7 ? 'e.g. 47' : 'e.g. 358',
+        placeholder: 'Type a whole number...',
         params: { lo, hi, sum, parity },
         hint: 'Plenty of numbers work — pick an unusual combination of digits!',
       };
@@ -543,7 +546,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         tier,
         family,
         prompt: `Write ANY fraction equivalent to ${num}/${den} with a denominator between ${minDen} and ${maxDen}.`,
-        placeholder: `e.g. ${num * 6}/${den * 6}`,
+        placeholder: 'Type a fraction like a/b...',
         params: { num, den, minDen, maxDen },
         hint: 'Multiply numerator and denominator by an uncommon integer.',
       };
@@ -558,7 +561,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         tier,
         family,
         prompt: `Name ANY whole number between ${lo} and ${hi} that has at least ${minFactors} factors.`,
-        placeholder: 'e.g. 72',
+        placeholder: 'Type a whole number...',
         params: { minFactors, lo, hi },
         hint: 'Composite numbers with lots of small prime factors work best!',
       };
@@ -575,7 +578,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         prompt: divBy
           ? `Name ANY palindrome number (reads same backwards) between ${lo} and ${hi} that is divisible by ${divBy}.`
           : `Name ANY palindrome number (reads same backwards) between ${lo} and ${hi}.`,
-        placeholder: yearLevel === 9 ? 'e.g. 4224' : 'e.g. 383',
+        placeholder: 'Type a palindrome...',
         params: { lo, hi, divBy },
         hint: 'Avoid super common ones like 101 or 222 to dive deeper.',
       };
@@ -595,7 +598,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         tier,
         family,
         prompt: `Write ANY decimal strictly between ${p.loLabel} and ${p.hiLabel} with at least ${minDp} decimal places.`,
-        placeholder: 'e.g. 0.417',
+        placeholder: 'Type a decimal like 0.xxxx...',
         params: { ...p, minDp },
         hint: 'Longer, quirky non-round decimals are far less likely to match classmates!',
       };
@@ -612,7 +615,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         prompt: mustInclude
           ? `Write ANY math expression equal to ${target} using at least ${minOps} operations (must include "${mustInclude}") without using the number ${target}.`
           : `Write ANY math expression equal to ${target} using at least ${minOps} operations without using the number ${target}.`,
-        placeholder: 'e.g. (7*4)+2',
+        placeholder: 'Type an expression using + - * / ( )...',
         params: { target, minOps, mustInclude },
         hint: 'Be creative! Uncommon combinations of operations dive much deeper.',
       };
@@ -628,7 +631,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         prompt: bothSides
           ? `Write ANY linear equation with "x" on BOTH sides whose exact solution is x = ${sol}.`
           : `Write ANY linear equation in "x" (with a coefficient other than 1) whose exact solution is x = ${sol}.`,
-        placeholder: bothSides ? `e.g. 5x - ${2 * sol} = 3x` : `e.g. 3x + 4 = ${3 * sol + 4}`,
+        placeholder: bothSides ? 'Format: ax + b = cx + d' : 'Format: ax + b = c',
         params: { sol, bothSides },
         hint: 'Verify by plugging x back into both sides!',
       };
@@ -643,7 +646,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
         tier,
         family,
         prompt: `Name ANY integer between ${lo} and ${hi} that shares NO common factor (other than 1) with ${base}.`,
-        placeholder: 'e.g. 49',
+        placeholder: 'Type a coprime integer...',
         params: { base, lo, hi },
         hint: `Check the prime factors of ${base} and avoid any multiples of them!`,
       };
@@ -658,7 +661,7 @@ export function generateKrillion(dateStr, yearLevel, seedOffset = 0, customOverr
       tier,
       family: 'square_offset',
       prompt: `Name ANY number between ${lo} and ${hi} that is exactly ${offset} more than a perfect square (n² + ${offset}).`,
-      placeholder: `e.g. ${36 + offset}`,
+      placeholder: 'Type a valid integer...',
       params: { offset, lo, hi },
       hint: `Pick any integer n, square it, and add ${offset}!`,
     };

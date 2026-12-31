@@ -50,9 +50,11 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
   const [customCaseTitle, setCustomCaseTitle] = useState('');
   const [customCaseStory, setCustomCaseStory] = useState('');
 
-  // Student roster filter, search & rename
+  // Student roster filter, search, bulk selection & rename
   const [yearFilter, setYearFilter] = useState<'ALL' | YearLevel>('ALL');
   const [studentSearch, setStudentSearch] = useState('');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
 
@@ -67,6 +69,14 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
       setData(ov);
       setDraft(ov.settings);
       setAuthed(true);
+      const validIds = new Set(ov.students.map((s) => s.id));
+      setSelectedStudentIds((prev) => {
+        const next = new Set<string>();
+        prev.forEach((id) => {
+          if (validIds.has(id)) next.add(id);
+        });
+        return next;
+      });
     } catch (e) {
       setAuthed(false);
       sessionStorage.removeItem('daily_axiom_pin');
@@ -244,6 +254,58 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
     }
     return true;
   });
+
+  const allVisibleSelected =
+    visibleStudents.length > 0 && visibleStudents.every((s) => selectedStudentIds.has(s.id));
+  const someVisibleSelected = visibleStudents.some((s) => selectedStudentIds.has(s.id));
+
+  const toggleSelectAllVisible = () => {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleStudents.forEach((s) => next.delete(s.id));
+      } else {
+        visibleStudents.forEach((s) => next.add(s.id));
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectStudent = (id: string) => {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = Array.from(selectedStudentIds);
+    if (ids.length === 0 || bulkDeleting) return;
+    const picked = data.students.filter((s) => selectedStudentIds.has(s.id));
+    const previewNames = picked
+      .slice(0, 5)
+      .map((s) => (s.realName ? `${s.realName} (${s.name})` : s.name))
+      .join(', ');
+    const more = picked.length > 5 ? ` and ${picked.length - 5} more` : '';
+    const ok = window.confirm(
+      `Permanently delete ${ids.length} selected student save${ids.length === 1 ? '' : 's'} and all their scores & submissions?\n\n${previewNames}${more}`
+    );
+    if (!ok) return;
+
+    setBulkDeleting(true);
+    try {
+      await api.bulkDeleteStudents(pin, ids);
+      setSelectedStudentIds(new Set());
+      notify(`Deleted ${ids.length} selected student save${ids.length === 1 ? '' : 's'}.`);
+      await loadOverview();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Bulk delete failed.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   return (
     <div className="container">
@@ -796,10 +858,67 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
               <strong>Teacher-only view:</strong> Students only see nicknames on leaderboards; <strong>Your Name (Initials + Class)</strong> is strictly private here. Deleting a student removes their entire saved profile and all submissions.
             </div>
 
+            {selectedStudentIds.size > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  marginBottom: 12,
+                  background: 'var(--tint-crimson-bg)',
+                  border: '1px solid var(--tint-crimson-border)',
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--tint-crimson-fg)' }}>
+                  {selectedStudentIds.size} student{selectedStudentIds.size === 1 ? '' : 's'} selected
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setSelectedStudentIds(new Set())}
+                  >
+                    Clear Selection
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={bulkDeleting}
+                    style={{
+                      background: 'var(--btn-crimson-bg)',
+                      color: '#fff',
+                      border: '1px solid var(--btn-crimson-bg)',
+                    }}
+                    onClick={handleBulkDelete}
+                  >
+                    <Trash2 size={14} />{' '}
+                    {bulkDeleting ? 'Deleting...' : `Delete Selected (${selectedStudentIds.size})`}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div style={{ overflowX: 'auto' }}>
               <table className="ed-table">
                 <thead>
                   <tr>
+                    <th style={{ width: 38, textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible students"
+                        checked={allVisibleSelected}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected;
+                        }}
+                        onChange={toggleSelectAllVisible}
+                        disabled={visibleStudents.length === 0}
+                        style={{ width: 16, height: 16, cursor: 'pointer', accentColor: 'var(--crimson)' }}
+                      />
+                    </th>
                     <th>Your Name (Private)</th>
                     <th>Nickname (Public)</th>
                     <th>Year</th>
@@ -812,13 +931,27 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                 <tbody>
                   {visibleStudents.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: 24 }}>
+                      <td colSpan={8} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: 24 }}>
                         No students match this filter.
                       </td>
                     </tr>
                   ) : (
-                    visibleStudents.map((s) => (
-                      <tr key={s.id}>
+                    visibleStudents.map((s) => {
+                      const isSelected = selectedStudentIds.has(s.id);
+                      return (
+                      <tr
+                        key={s.id}
+                        style={isSelected ? { background: 'var(--tint-crimson-bg)' } : undefined}
+                      >
+                        <td style={{ textAlign: 'center' }}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${s.realName ? `${s.realName} (${s.name})` : s.name}`}
+                            checked={isSelected}
+                            onChange={() => toggleSelectStudent(s.id)}
+                            style={{ width: 16, height: 16, cursor: 'pointer', accentColor: 'var(--crimson)' }}
+                          />
+                        </td>
                         <td>
                           {s.realName ? (
                             <span className="tag tag-teal font-mono" style={{ fontSize: 12, letterSpacing: '0.06em' }}>
@@ -886,6 +1019,11 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                                   const label = s.realName ? `${s.realName} (${s.name})` : s.name;
                                   if (!window.confirm(`Permanently delete all saved progress, scores, and submissions for ${label}?`)) return;
                                   await api.deleteStudent(pin, s.id);
+                                  setSelectedStudentIds((prev) => {
+                                    const next = new Set(prev);
+                                    next.delete(s.id);
+                                    return next;
+                                  });
                                   notify(`Deleted saved account for ${label}.`);
                                   await loadOverview();
                                 }}
@@ -896,7 +1034,8 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

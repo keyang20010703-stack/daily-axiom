@@ -184,6 +184,13 @@ export const api = {
       headers: { 'x-teacher-pin': pin },
     }),
 
+  bulkDeleteStudents: (pin: string, ids: string[]) =>
+    req<{ ok: boolean; deletedCount: number }>('/api/admin/students/bulk-delete', {
+      method: 'POST',
+      headers: { 'x-teacher-pin': pin },
+      body: JSON.stringify({ ids }),
+    }),
+
   resetLeaderboard: (pin: string, yearLevel: 'ALL' | YearLevel) =>
     req<{ ok: boolean }>('/api/admin/leaderboard/reset', {
       method: 'POST',

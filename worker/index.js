@@ -1210,6 +1210,25 @@ export default {
             return json({ puzzle: { ...nextPuzzle, manualLock: true, isCustom: true } });
           }
 
+          if (method === 'POST' && pathname === '/api/admin/students/bulk-delete') {
+            const body = await request.json().catch(() => ({}));
+            const rawIds = Array.isArray(body.ids) ? body.ids : [];
+            const ids = Array.from(new Set(rawIds.map((x) => String(x || '').trim()).filter(Boolean)));
+            if (ids.length === 0) return json({ error: 'Select at least one student to delete.' }, 400);
+            // Execute deletes in safe D1 batches (40 students = 80 statements per batch)
+            const CHUNK = 40;
+            for (let i = 0; i < ids.length; i += CHUNK) {
+              const slice = ids.slice(i, i + CHUNK);
+              const stmts = [];
+              for (const id of slice) {
+                stmts.push(db.prepare('DELETE FROM students WHERE id = ?').bind(id));
+                stmts.push(db.prepare('DELETE FROM submissions WHERE student_id = ?').bind(id));
+              }
+              await db.batch(stmts);
+            }
+            return json({ ok: true, deletedCount: ids.length });
+          }
+
           if (pathname.startsWith('/api/admin/students/')) {
             const id = pathname.replace('/api/admin/students/', '');
             if (method === 'DELETE') {

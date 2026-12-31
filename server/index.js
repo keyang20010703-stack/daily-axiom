@@ -692,6 +692,19 @@ app.put('/api/admin/students/:id', requireAdmin, (req, res) => {
   res.json({ student: stu });
 });
 
+app.post('/api/admin/students/bulk-delete', requireAdmin, (req, res) => {
+  const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const ids = Array.from(new Set(rawIds.map((x) => String(x || '').trim()).filter(Boolean)));
+  if (ids.length === 0) return res.status(400).json({ error: 'Select at least one student to delete.' });
+  const idSet = new Set(ids);
+  const db = loadDb();
+  const before = db.students.length;
+  db.students = db.students.filter((s) => !idSet.has(s.id));
+  db.submissions = db.submissions.filter((s) => !idSet.has(s.studentId));
+  saveDb(db);
+  res.json({ ok: true, deletedCount: before - db.students.length });
+});
+
 app.delete('/api/admin/students/:id', requireAdmin, (req, res) => {
   const db = loadDb();
   db.students = db.students.filter((s) => s.id !== req.params.id);

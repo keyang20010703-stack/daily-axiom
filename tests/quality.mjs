@@ -220,6 +220,38 @@ assert.equal(rDel.status, 200);
 const rCheckGone = await worker.fetch(new Request(`http://test/api/students/${goodSignJson.student.id}`), { DB });
 assert.equal(rCheckGone.status, 404);
 
+// Bulk delete multiple students at once
+const rBulk1 = await worker.fetch(
+  new Request('http://test/api/students/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ realName: 'AA7AB', name: 'BulkOne', yearLevel: 7 }),
+  }),
+  { DB }
+);
+const rBulk2 = await worker.fetch(
+  new Request('http://test/api/students/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ realName: 'BB8CD', name: 'BulkTwo', yearLevel: 8 }),
+  }),
+  { DB }
+);
+const b1 = (await rBulk1.json()).student;
+const b2 = (await rBulk2.json()).student;
+const rBulkDel = await worker.fetch(
+  new Request('http://test/api/admin/students/bulk-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-teacher-pin': '2026' },
+    body: JSON.stringify({ ids: [b1.id, b2.id] }),
+  }),
+  { DB }
+);
+assert.equal(rBulkDel.status, 200);
+assert.equal((await rBulkDel.json()).deletedCount, 2);
+assert.equal((await worker.fetch(new Request(`http://test/api/students/${b1.id}`), { DB })).status, 404);
+assert.equal((await worker.fetch(new Request(`http://test/api/students/${b2.id}`), { DB })).status, 404);
+
 console.log('Worker lifecycle + privacy + multilingual moderation audit passed!');
 
 // 4. Keep 365-day procedural Murdoku & Calcudoku sanity check green!

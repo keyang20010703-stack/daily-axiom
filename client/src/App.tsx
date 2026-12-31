@@ -43,26 +43,37 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const loadDaily = async (dateStr: string, stu: Student) => {
-    try {
-      const ov = await api.getDaily(dateStr, stu.yearLevel, stu.id);
-      setDaily(ov);
-    } catch (e) {
-      console.error('Failed to load daily hub', e);
-    }
-  };
+  useEffect(()=>{
+    if (!student || !selectedDate || view!=='daily'||error)return;
+    let current=true;
+    api.getDaily(selectedDate,student.yearLevel,student.id)
+      .then(overview=>{if(current)setDaily(overview)})
+      .catch(()=>{if(current)setError('Unable to load the daily edition. Please try again.')});
+    return ()=>{current=false};
+  },[view,student?.id,student?.yearLevel,selectedDate,bootstrap?.todayDate,bootstrap?.settings.enabledPuzzles.join(','),error]);
 
+  // Refresh the edition on wake-up, without replacing an open puzzle or archive.
   useEffect(() => {
-    if (student && selectedDate) {
-      loadDaily(selectedDate, student);
-    }
-  }, [student?.id, student?.yearLevel, selectedDate, bootstrap?.settings.enabledPuzzles.join(',')]);
+    const update = async () => {
+      if(document.hidden || !bootstrap) return;
+      try {
+        const next=await api.bootstrap();
+        if(next.todayDate!==bootstrap.todayDate){
+          if (view === 'daily' && selectedDate === bootstrap.todayDate) setSelectedDate(next.todayDate);
+          setBootstrap(next);
+        }
+      } catch { /* keep the current edition until reconnection */ }
+    };
+    const timer=window.setInterval(update,60000);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',update)};
+  },[view,bootstrap,selectedDate]);
 
   const handleSignedIn = (stu: Student) => {
     setStudent(stu);
     localStorage.setItem('daily_axiom_student_id', stu.id);
     setView('daily');
-    if (selectedDate) loadDaily(selectedDate, stu);
+    setDaily(null);
   };
 
   const handleSwitchStudent = () => {
@@ -78,7 +89,6 @@ export const App: React.FC = () => {
     setView(next);
     if (next === 'daily' && student && selectedDate) {
       loadBootstrap();
-      loadDaily(selectedDate, student);
     }
   };
 
@@ -88,7 +98,7 @@ export const App: React.FC = () => {
         <div className="paper-card" style={{ maxWidth: 440, margin: '0 auto', padding: 28 }}>
           <h2 className="font-serif" style={{ marginTop: 0 }}>Connection Issue</h2>
           <p style={{ color: 'var(--ink-soft)', fontSize: 14 }}>{error}</p>
-          <button type="button" className="btn btn-ink" onClick={loadBootstrap}>
+          <button type="button" className="btn btn-ink" onClick={()=>{setError('');loadBootstrap()}}>
             Retry
           </button>
         </div>
@@ -106,6 +116,7 @@ export const App: React.FC = () => {
 
   return (
     <div>
+      {view === 'puzzle' && bootstrap.todayDate !== selectedDate && <div className="rules">Archive practice · Your progress is saved on this device. <button className="btn btn-outline btn-sm" onClick={()=>{setSelectedDate(bootstrap.todayDate);handleNavigate('daily')}}>Open today’s edition</button></div>}
       <Navbar
         platformName={bootstrap.settings.platformName}
         subtitle={bootstrap.settings.schoolSubtitle}
@@ -120,7 +131,7 @@ export const App: React.FC = () => {
           todayDate={bootstrap.todayDate}
           onSettingsChanged={() => {
             loadBootstrap();
-            if (student && selectedDate) loadDaily(selectedDate, student);
+            setDaily(null);
           }}
         />
       )}
@@ -140,7 +151,7 @@ export const App: React.FC = () => {
             onSignedIn={handleSignedIn}
             onOpenAdmin={() => setView('admin')}
           />
-        ) : daily ? (
+        ) : daily && daily.date===selectedDate ? (
           <DailyHub
             daily={daily}
             settings={bootstrap.settings}

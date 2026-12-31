@@ -1,3 +1,4 @@
+import {useProgress} from '../utils/useProgress';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -79,11 +80,12 @@ export const KrillionGame: React.FC<Props> = ({
     });
   }, [date, student.yearLevel]);
 
-  useEffect(() => {
-    if (!puzzle || finished) return;
-    const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [puzzle, finished]);
+  useProgress([student.id,student.yearLevel,date,'Krillion'].join(':'),puzzle,Boolean(finished),{stepIdx, logs, lastResult, input},saved=>{
+    setStepIdx(saved.stepIdx);
+    setLogs(saved.logs);
+    setLastResult(saved.lastResult);
+    setInput(saved.input);
+  },setElapsedSec);
 
   // Optional Teacher-configured per-prompt Blitz timer
   useEffect(() => {
@@ -114,6 +116,14 @@ export const KrillionGame: React.FC<Props> = ({
 
   const totalDepth = logs.reduce((acc, l) => acc + l.depth, 0);
   const currentZone = getOceanZone(totalDepth);
+  const journalKey='axiom.ocean.'+student.id+'.'+student.yearLevel;
+  const [bestDive,setBestDive]=useState(()=>{try{return Number(localStorage.getItem(journalKey))||0}catch{return 0}});
+  useEffect(()=>{
+    if(totalDepth>bestDive){
+      setBestDive(totalDepth);
+      try{localStorage.setItem(journalKey,String(totalDepth))}catch{}
+    }
+  },[bestDive,totalDepth,journalKey]);
 
   const finalizeDive = async (finalLogs: PromptLog[]) => {
     diveSfx.completeFanfare();
@@ -325,6 +335,12 @@ export const KrillionGame: React.FC<Props> = ({
           milestones={milestones}
         />
 
+        <details className="journal">
+          <summary>Ocean journal · Deepest dive on this device {bestDive.toLocaleString()} m</summary>
+          <p>Explore further to collect all five sightings. Depth bonuses reflect earlier answers in your year group.</p>
+          <div>{[[150,'Reef fish'],[700,'Moon jelly'],[1500,'Lanternfish'],[2500,'Glass squid'],[3500,'Dumbo octopus']].map(([metres,creature])=>
+            <span key={metres}><b>{Number(metres)<=bestDive?'✓ '+creature:'Undiscovered'}</b> · {metres} m</span>)}</div>
+        </details>
         {/* Active Prompt Card */}
         {!finished && currentPrompt && (
           <div
@@ -528,7 +544,7 @@ export const KrillionGame: React.FC<Props> = ({
         {finished && (
           <CompletionModal
             title={`${currentZone.name} Reached!`}
-            subtitle={`Your submersible descended ${totalDepth.toLocaleString()} metres across ${puzzle.prompts.length} open-ended math challenges!`}
+            subtitle={`Your submersible descended ${totalDepth.toLocaleString()} metres across ${puzzle.prompts.length} open-ended maths challenges!`}
             accentColor="#1A6B8A"
             score={totalDepth}
             timeSec={elapsedSec}

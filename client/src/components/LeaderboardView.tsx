@@ -140,6 +140,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
         </div>
       </div>
 
+      {sort === 'speed' && <p role="status" className="rules">{scope === 'today' ? 'Most puzzles solved first. Ties are broken by the shortest total time across all attempts.' : 'Fastest average time per solved puzzle. Players without a solve appear last.'}</p>}
       {/* Top 3 Highlight Cards */}
       {entries.length > 0 && (
         <div className="grid-3" style={{ marginBottom: 18 }}>
@@ -160,7 +161,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                   <span className="tag" style={{ color: medalColor, borderColor: `${medalColor}55` }}>
                     <Award size={12} /> #{idx + 1} IN YEAR {year}
                   </span>
-                  <span className="tag">{row.className}</span>
+                  <span className="tag">{row.className} · {row.puzzlesSolved} solved</span>
                 </div>
                 <div className="font-serif" style={{ fontSize: 21, fontWeight: 800 }}>
                   {row.name} {isMe && <span className="tag tag-emerald">YOU</span>}
@@ -168,7 +169,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 10 }}>
                   <div>
                     <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 700 }}>
-                      {sort === 'speed' ? 'SOLVE TIME' : 'TOTAL SCORE'}
+                      {sort === 'speed' ? (scope === 'today' ? 'TOTAL TIME' : 'AVERAGE TIME') : 'TOTAL SCORE'}
                     </div>
                     <div className="font-mono" style={{ fontSize: 24, fontWeight: 800, color: sort === 'speed' ? '#1A6B8A' : 'var(--ink)' }}>
                       {sort === 'speed'
@@ -209,7 +210,7 @@ export const LeaderboardView: React.FC<Props> = ({ student, todayDate, puzzleMet
                 <th>Student</th>
                 <th>Class</th>
                 <th>Score</th>
-                <th>{scope === 'today' ? 'Solve Time' : 'Avg Speed'}</th>
+                <th>{scope === 'today' ? 'Total time' : 'Average time'}</th>
                 <th>Puzzles Solved</th>
                 <th>Daily Streak</th>
               </tr>

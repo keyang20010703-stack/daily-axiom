@@ -1,3 +1,4 @@
+import { isRankedStudent, isRankedSubmission } from '../shared/standings.js';
 // THE DAILY AXIOM — Cloudflare Worker Full-Stack API + Static Assets + D1 SQLite
 // Shares shared/puzzleEngine.js and shared/profanity.js with the local Express server.
 
@@ -14,7 +15,7 @@ import { containsProfanity, sanitizeName, randomSafeName } from '../shared/profa
 
 const DEFAULT_SETTINGS = {
   platformName: 'THE DAILY AXIOM',
-  schoolSubtitle: 'Year 7–9 Daily Math & Logic Club',
+  schoolSubtitle: 'Year 7–9 Daily Maths & Logic Club',
   teacherPin: '2026',
   enabledPuzzles: [...PUZZLE_TYPES],
   allowArchive: true,
@@ -109,7 +110,6 @@ let seededInIsolate = false;
 async function ensureSeeded(db) {
   if (seededInIsolate) return;
   const now = new Date().toISOString();
-  const today = getTodayDateString();
 
   const existing = await db.prepare('SELECT value FROM kv_state WHERE key = ?').bind('settings').first();
   if (!existing) {
@@ -117,50 +117,6 @@ async function ensureSeeded(db) {
       .prepare('INSERT OR IGNORE INTO kv_state (key, value, updated_at) VALUES (?, ?, ?)')
       .bind('settings', JSON.stringify(DEFAULT_SETTINGS), now)
       .run();
-  }
-
-  const sCnt = await db.prepare('SELECT COUNT(*) as cnt FROM students').first();
-  if (!sCnt || Number(sCnt.cnt) === 0) {
-    const demoStudents = [
-      ['stu-y7-1', 'OliverK', 7, '7A', 1840, 2, 4, today, now],
-      ['stu-y7-2', 'MayaW', 7, '7B', 780, 1, 2, today, now],
-      ['stu-y8-1', 'LiamT', 8, '8A', 2150, 2, 5, today, now],
-      ['stu-y8-2', 'ChloeH', 8, '8C', 840, 1, 3, today, now],
-      ['stu-y9-1', 'EthanP', 9, '9A', 2380, 2, 6, today, now],
-      ['stu-y9-2', 'SiennaM', 9, '9B', 870, 1, 4, today, now],
-    ];
-    const demoSubs = [
-      ['sub-d1', today, 7, 'equationle', 'stu-y7-1', 'OliverK', '7A', 850, 94, 3, 1, 0, '{"attempts":3}', now],
-      ['sub-d2', today, 7, 'target24', 'stu-y7-1', 'OliverK', '7A', 990, 128, 3, 1, 0, '{"rounds":3}', now],
-      ['sub-d3', today, 7, 'equationle', 'stu-y7-2', 'MayaW', '7B', 780, 112, 4, 1, 0, '{"attempts":4}', now],
-      ['sub-d4', today, 8, 'equationle', 'stu-y8-1', 'LiamT', '8A', 920, 81, 3, 1, 0, '{"attempts":3}', now],
-      ['sub-d5', today, 8, 'murdoku', 'stu-y8-1', 'LiamT', '8A', 1230, 165, 1, 1, 0, '{"solved":true}', now],
-      ['sub-d6', today, 8, 'equationle', 'stu-y8-2', 'ChloeH', '8C', 840, 103, 4, 1, 0, '{"attempts":4}', now],
-      ['sub-d7', today, 9, 'equationle', 'stu-y9-1', 'EthanP', '9A', 960, 76, 2, 1, 0, '{"attempts":2}', now],
-      ['sub-d8', today, 9, 'calcudoku', 'stu-y9-1', 'EthanP', '9A', 1420, 215, 1, 1, 0, '{"size":"6x6"}', now],
-      ['sub-d9', today, 9, 'equationle', 'stu-y9-2', 'SiennaM', '9B', 870, 98, 3, 1, 0, '{"attempts":3}', now],
-    ];
-
-    await db.batch([
-      ...demoStudents.map((d) =>
-        db
-          .prepare(
-            `INSERT OR IGNORE INTO students
-             (id, name, year_level, class_name, total_score, solved_count, streak, last_played_date, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .bind(...d)
-      ),
-      ...demoSubs.map((s) =>
-        db
-          .prepare(
-            `INSERT OR IGNORE INTO submissions
-             (id, date, year_level, puzzle_type, student_id, student_name, class_name, score, time_sec, attempts, won, is_archive, details_json, timestamp)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .bind(...s)
-      ),
-    ]);
   }
 
   seededInIsolate = true;
@@ -298,7 +254,7 @@ export default {
             .prepare('SELECT * FROM submissions WHERE date = ? AND year_level = ? AND is_archive = 0')
             .bind(dateStr, yearLevel)
             .all();
-          const allSubs = subRows.map(rowToSubmission);
+          const allSubs = subRows.map(rowToSubmission).filter(isRankedSubmission);
 
           const enabled = settings.enabledPuzzles || PUZZLE_TYPES;
           const cards = enabled.map((pt) => {
@@ -597,7 +553,7 @@ export default {
             )
             .bind(dateStr, student.yearLevel, puzzleType)
             .all();
-          const peers = peerRows.map(rowToSubmission);
+          const peers = peerRows.map(rowToSubmission).filter(isRankedSubmission);
           const byScore = [...peers].sort((a, b) => b.score - a.score || a.timeSec - b.timeSec);
           const bySpeed = [...peers].filter((s) => s.won).sort((a, b) => a.timeSec - b.timeSec);
 
@@ -625,7 +581,7 @@ export default {
             .prepare('SELECT * FROM students WHERE year_level = ?')
             .bind(yearLevel)
             .all();
-          const students = stuRows.map(rowToStudent);
+          const students = stuRows.map(rowToStudent).filter(s => isRankedStudent(s.id));
 
           if (scope === 'today') {
             const { results: subRows } = await db
@@ -634,6 +590,7 @@ export default {
               .all();
             const subs = subRows
               .map(rowToSubmission)
+              .filter(isRankedSubmission)
               .filter((s) => puzzle === 'all' || s.puzzleType === puzzle);
 
             const map = new Map();
@@ -675,7 +632,7 @@ export default {
             .prepare('SELECT * FROM submissions WHERE year_level = ? AND is_archive = 0 AND won = 1')
             .bind(yearLevel)
             .all();
-          const allSubs = allSubRows.map(rowToSubmission);
+          const allSubs = allSubRows.map(rowToSubmission).filter(isRankedSubmission);
 
           const entries = students.map((s) => {
             const mine = allSubs.filter((x) => x.studentId === s.id);

@@ -1,3 +1,4 @@
+import {ClassTimer} from './ClassTimer';
 import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
@@ -23,7 +24,7 @@ interface Props {
   onSettingsChanged: () => void;
 }
 
-type StudioTab = 'control' | 'puzzles' | 'students';
+type StudioTab = 'project' | 'control' | 'puzzles' | 'students';
 
 export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged }) => {
   const [pin, setPin] = useState(() => sessionStorage.getItem('daily_axiom_pin') || '');
@@ -83,7 +84,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
       setPin(pinInput);
       await loadOverview(pinInput, selectedDate);
     } catch {
-      setAuthErr('Incorrect Teacher PIN (Default: 2026).');
+      setAuthErr('Incorrect Teacher PIN.');
     }
   };
 
@@ -203,7 +204,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
               type="password"
               className="input font-mono"
               style={{ textAlign: 'center', fontSize: 20, letterSpacing: '0.25em', marginBottom: 14 }}
-              placeholder="PIN (Default: 2026)"
+              placeholder="PIN"
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
               autoFocus
@@ -294,11 +295,13 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
         <button type="button" className={`btn btn-sm ${tab === 'puzzles' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('puzzles')}>
           <Sparkles size={15} /> Year 7/8/9 Puzzle Studio
         </button>
+        <button type="button" className={'btn btn-sm '+(tab==='project'?'btn-ink':'btn-outline')} onClick={()=>setTab('project')}>Class warm-up</button>
         <button type="button" className={`btn btn-sm ${tab === 'students' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('students')}>
           <Users size={15} /> Students & Submissions ({data.students.length})
         </button>
       </div>
 
+      {tab==='project' && <ClassTimer data={data}/>}
       {/* ==================== TAB 1: DAILY CONTROLS ==================== */}
       {tab === 'control' && (
         <div className="grid-2">
@@ -307,7 +310,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
               Open Puzzle Types Today
             </h3>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--ink-soft)' }}>
-              Choose how many puzzle types are open simultaneously for students (open just 1 featured puzzle, 2–3 favorites, or all 5!).
+              Choose how many puzzle types are open simultaneously for students (open just 1 featured puzzle, 2–3 favourites, or all 5!).
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>

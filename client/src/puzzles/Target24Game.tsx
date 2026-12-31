@@ -1,3 +1,4 @@
+import {useProgress} from '../utils/useProgress';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Clock, Delete, RotateCcw, Lightbulb, CheckCircle2, Sparkles } from 'lucide-react';
 import { api, formatTime } from '../api';
@@ -48,11 +49,15 @@ export const Target24Game: React.FC<Props> = ({
     });
   }, [date, student.yearLevel]);
 
-  useEffect(() => {
-    if (!puzzle || finished) return;
-    const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [puzzle, finished]);
+  useProgress([student.id,student.yearLevel,date,'Target24'].join(':'),puzzle,Boolean(finished),{roundIdx, tokens, typedMode, typedExpr, hintText, hintsUsed, solvedSolutions},saved=>{
+    setRoundIdx(saved.roundIdx);
+    setTokens(saved.tokens);
+    setTypedMode(saved.typedMode);
+    setTypedExpr(saved.typedExpr);
+    setHintText(saved.hintText);
+    setHintsUsed(saved.hintsUsed);
+    setSolvedSolutions(saved.solvedSolutions);
+  },setElapsedSec);
 
   if (!puzzle) {
     return <div className="container" style={{ textAlign: 'center', padding: 60 }}>Loading Target 24...</div>;
@@ -238,9 +243,9 @@ export const Target24Game: React.FC<Props> = ({
                   type="button"
                   disabled={used || typedMode}
                   onClick={() => addCardToken(idx, num)}
-                  className="font-serif"
+                  className="font-serif playing-card"
                   style={{
-                    height: 92,
+                    height: 104,
                     borderRadius: 14,
                     border: used ? '2px dashed var(--border)' : '2px solid var(--ink)',
                     background: used ? 'var(--paper)' : '#ffffff',
@@ -252,7 +257,7 @@ export const Target24Game: React.FC<Props> = ({
                     transition: 'transform 0.12s ease',
                   }}
                 >
-                  {num}
+                  <small aria-hidden="true">{["♦","♣","♥","♠"][idx]}</small>{num}
                 </button>
               );
             })}

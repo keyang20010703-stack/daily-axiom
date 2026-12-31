@@ -7,7 +7,7 @@ export const PUZZLE_META = {
   equationle: {
     id: 'equationle',
     title: 'Equationle',
-    tagline: 'Crack the hidden daily math equation in 6 tries.',
+    tagline: 'Crack the hidden daily maths equation in 6 tries.',
     badge: 'DEDUCTION',
     accent: '#1E7F5C',
     estTime: '2–4 min',
@@ -15,7 +15,7 @@ export const PUZZLE_META = {
   krillion: {
     id: 'krillion',
     title: 'Math Krillion',
-    tagline: 'No single right answer — dive deeper with rarer valid math!',
+    tagline: 'No single right answer — dive deeper with a less common answer!',
     badge: 'OPEN-ENDED • RARITY',
     accent: '#1A6B8A',
     estTime: '3–5 min',
@@ -1115,7 +1115,7 @@ function makeCageSpec(cells, grid, rng, allowDiv) {
   return { cells, ...chosen };
 }
 
-function countCalcudokuSolutions(n, cages, limit = 2) {
+export function countCalcudokuSolutions(n, cages, limit = 2) {
   const board = Array.from({ length: n }, () => new Array(n).fill(0));
   const cellToCage = Array.from({ length: n }, () => new Array(n).fill(-1));
   cages.forEach((cg, idx) => {
@@ -1177,7 +1177,19 @@ function countCalcudokuSolutions(n, cages, limit = 2) {
 
 export function generateCalcudoku(dateStr, yearLevel, seedOffset = 0) {
   const n = yearLevel === 7 ? 4 : yearLevel === 8 ? 5 : 6;
-  const rng = makeRng(dateStr, yearLevel, 'calcudoku', seedOffset);
+  // Prefer a fresh partition to revealing whole rows. Keep the same seed on both runtimes.
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const rng = makeRng(dateStr, yearLevel, 'calcudoku', attempt ? seedOffset + 104729 * attempt : seedOffset);
+    const puzzle = tryCalcudoku(dateStr, yearLevel, n, rng);
+    if (puzzle) return puzzle;
+  }
+  // A fixed, audited seed for each size keeps the game available on an unlucky day.
+  const fallback = tryCalcudoku(dateStr, yearLevel, n, makeRng('2026-01-01', yearLevel, 'calcudoku', 0));
+  if (!fallback) throw new Error('No unique grid available.');
+  return fallback;
+}
+
+function tryCalcudoku(dateStr, yearLevel, n, rng) {
   const solution = generateLatinSquare(n, rng);
   const allowDiv = yearLevel >= 8;
 
@@ -1212,20 +1224,8 @@ export function generateCalcudoku(dateStr, yearLevel, seedOffset = 0) {
     }
   }
 
-  // Guarantee UNIQUE solution by splitting multi-cell cages into givens if needed
-  let guard = 0;
-  while (countCalcudokuSolutions(n, cages, 2) > 1 && guard < n * n) {
-    guard++;
-    const splittableIdx = cages.findIndex((cg) => cg.cells.length > 1);
-    if (splittableIdx === -1) break;
-    const oldCage = cages[splittableIdx];
-    const singles = oldCage.cells.map(([r, c]) => ({
-      cells: [[r, c]],
-      op: '',
-      target: solution[r][c],
-    }));
-    cages.splice(splittableIdx, 1, ...singles);
-  }
+  const givenCount = cages.filter(c => c.cells.length === 1).length;
+  if (givenCount > n || countCalcudokuSolutions(n, cages, 2) !== 1) return null;
 
   return {
     type: 'calcudoku',
@@ -1331,6 +1331,11 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     }
   }
 
+  // The artefact room can cut a corner off from every other flood-fill seed.
+  for (const row of roomGrid) for (let col=0; col<n; col++) {
+    if (row[col] === -1) row[col] = 0;
+  }
+
   // Place rich illustrated Manor Furniture & Objects ONLY on non-suspect cells
   // Blocking furniture tiles cannot hold standing guests (authentic Murdoku mechanic!)
   const objects = [];
@@ -1427,6 +1432,15 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
 
   // Object adjacency & alignment clues (classic Murdoku charm!)
   const namedObjects = objects.filter((o) => !o.isArtifact);
+  function referTo(obj) {
+    const copies = objects.filter(other => other.name === obj.name);
+    if (copies.length === 1) return obj.name;
+    const room = roomGrid[obj.row][obj.col];
+    const location = rooms[room].name;
+    const extra = copies.filter(o => roomGrid[o.row][o.col] === room).length > 1
+      ? ' (' + colLetter(obj.col) + (obj.row + 1) + ')' : '';
+    return obj.name + ' in the ' + location + extra;
+  }
   for (let i = 0; i < n; i++) {
     const s = suspects[i];
     const sr = trueRows[i];
@@ -1441,7 +1455,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `obj-adj-${i}-${obj.id}`,
           tag: 'SPATIAL',
           priority: 1,
-          text: `${s.name} is standing directly ${dir} the ${obj.name}.`,
+          text: `${s.name} is standing directly ${dir} the ${referTo(obj)}.`,
           check: (r, c, idx) => {
             if (idx !== i) return true;
             if (dir === 'North of') return r === obj.row - 1 && c === obj.col;
@@ -1456,7 +1470,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `obj-dist-${i}-${obj.id}`,
           tag: 'MATH',
           priority: 1,
-          text: `${s.name} is a grid distance of exactly 2 steps (|Δr| + |Δc| = 2) from the ${obj.name}.`,
+          text: `${s.name} is a grid distance of exactly 2 steps (|Δr| + |Δc| = 2) from the ${referTo(obj)}.`,
           check: (r, c, idx) => (idx === i ? Math.abs(r - obj.row) + Math.abs(c - obj.col) === 2 : true),
           pairCheck: null,
         });
@@ -1466,7 +1480,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `obj-row-${i}-${obj.id}`,
           tag: 'SPATIAL',
           priority: 2,
-          text: `${s.name} is in the same row as the ${obj.name}.`,
+          text: `${s.name} is in the same row as the ${referTo(obj)}.`,
           check: (r, _c, idx) => (idx === i ? r === obj.row : true),
           pairCheck: null,
         });
@@ -1476,7 +1490,7 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
           id: `obj-col-${i}-${obj.id}`,
           tag: 'SPATIAL',
           priority: 2,
-          text: `${s.name} is in the same column as the ${obj.name}.`,
+          text: `${s.name} is in the same column as the ${referTo(obj)}.`,
           check: (_r, c, idx) => (idx === i ? c === obj.col : true),
           pairCheck: null,
         });

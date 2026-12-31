@@ -1,3 +1,4 @@
+import {useProgress} from '../utils/useProgress';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Clock, Delete, Lightbulb, CornerDownLeft } from 'lucide-react';
 import { api, formatTime } from '../api';
@@ -33,6 +34,7 @@ export const EquationleGame: React.FC<Props> = ({
   const [current, setCurrent] = useState('');
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
+  const [hintUsed,setHintUsed]=useState(false);
   const [showHint, setShowHint] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [finished, setFinished] = useState<{ won: boolean; solution: string; score: number } | null>(null);
@@ -46,11 +48,12 @@ export const EquationleGame: React.FC<Props> = ({
     });
   }, [date, student.yearLevel]);
 
-  useEffect(() => {
-    if (!puzzle || finished) return;
-    const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [puzzle, finished]);
+  useProgress([student.id,student.yearLevel,date,'Equationle'].join(':'),puzzle,Boolean(finished),{rows, current, showHint, hintUsed},saved=>{
+    setRows(saved.rows);
+    setCurrent(saved.current);
+    setShowHint(saved.showHint);
+    setHintUsed(saved.hintUsed);
+  },setElapsedSec);
 
   const keyBestState: Record<string, TileState> = {};
   const priority: Record<TileState, number> = { absent: 1, present: 2, correct: 3 };
@@ -104,7 +107,7 @@ export const EquationleGame: React.FC<Props> = ({
       if (res.won || attemptNum >= puzzle.maxAttempts) {
         const speedBonus = res.won ? Math.max(0, 200 - Math.floor(elapsedSec * 0.8)) : 0;
         const attemptScore = res.won ? (7 - attemptNum) * 140 : 120;
-        const hintPenalty = showHint ? 60 : 0;
+        const hintPenalty = hintUsed ? 60 : 0;
         const finalScore = Math.max(100, attemptScore + speedBonus - hintPenalty);
 
         setFinished({
@@ -123,7 +126,7 @@ export const EquationleGame: React.FC<Props> = ({
             timeSec: Math.max(1, elapsedSec),
             attempts: attemptNum,
             won: res.won,
-            details: { attempts: attemptNum, usedHint: showHint },
+            details: { attempts: attemptNum, usedHint: hintUsed },
           });
           setSubmitRes(sub);
           onCompleted(sub.student);
@@ -142,7 +145,8 @@ export const EquationleGame: React.FC<Props> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (finished) return;
+      if (finished || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key==='Enter' && e.target instanceof HTMLElement && e.target.matches('button:focus-visible,summary')) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         handleSubmit();
@@ -162,7 +166,7 @@ export const EquationleGame: React.FC<Props> = ({
 
   const tileStyle = (state?: TileState): React.CSSProperties => {
     if (state === 'correct') return { background: '#1E7F5C', borderColor: '#1E7F5C', color: '#fff' };
-    if (state === 'present') return { background: '#D99B26', borderColor: '#D99B26', color: '#fff' };
+    if (state === 'present') return { background: '#D99B26', borderColor: '#D99B26', color: '#241c10' };
     if (state === 'absent') return { background: '#5E6878', borderColor: '#5E6878', color: '#fff' };
     return { background: '#ffffff', borderColor: '#D5CEC0', color: 'var(--ink)' };
   };
@@ -202,7 +206,7 @@ export const EquationleGame: React.FC<Props> = ({
               Equationle <span className="tag tag-emerald">Year {student.yearLevel}</span>
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-              Guess the hidden {puzzle.length}-tile math equation in 6 tries.
+              Guess the hidden {puzzle.length}-tile maths equation in 6 tries.
             </div>
           </div>
         </div>
@@ -210,9 +214,9 @@ export const EquationleGame: React.FC<Props> = ({
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            onClick={() => setShowHint((h) => !h)}
+            onClick={() => {setHintUsed(true);setShowHint(h=>!h)}}
           >
-            <Lightbulb size={14} /> Hint
+            <Lightbulb size={14} /> {showHint ? "Hide hint" : hintUsed ? "Show hint" : "Hint (−60 pts)"}
           </button>
           <span className="tag font-mono" style={{ fontSize: 13 }}>
             <Clock size={13} /> {formatTime(elapsedSec)}
@@ -237,6 +241,7 @@ export const EquationleGame: React.FC<Props> = ({
         </div>
       )}
 
+      <details className="rules" style={{cursor:'pointer'}}><summary>How to play · Tile key</summary><p>Enter a true equation using all {puzzle.length} tiles, including the equals sign. Multiplication and division come first.</p><b>✓ Right place</b> · ↔ Right symbol, wrong place · × No further match</details>
       {/* Tile Board */}
       <div className="paper-card" style={{ padding: '22px 16px', marginBottom: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
@@ -255,7 +260,7 @@ export const EquationleGame: React.FC<Props> = ({
                 className={isActive && shake ? 'anim-shake' : undefined}
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: `repeat(${puzzle.length}, minmax(0, 52px))`,
+                  width:"100%",justifyContent:"center",gridTemplateColumns: `repeat(${puzzle.length}, minmax(0, 52px))`,
                   gap: 7,
                 }}
               >
@@ -268,8 +273,8 @@ export const EquationleGame: React.FC<Props> = ({
                       key={colIdx}
                       className={`font-mono ${submitted ? 'anim-flip' : ''}`}
                       style={{
-                        width: 52,
-                        height: 54,
+                        width: '100%', minWidth:0, position:'relative',
+                        height: 'clamp(39px,10vw,54px)',
                         borderRadius: 10,
                         border: '2px solid',
                         display: 'flex',
@@ -282,7 +287,7 @@ export const EquationleGame: React.FC<Props> = ({
                           isActive && ch ? 'var(--ink)' : tileStyle(st).borderColor,
                       }}
                     >
-                      {pretty}
+                      {pretty}{st && <small aria-label={st} style={{position:"absolute",bottom:1,right:3,fontSize:10}}>{st==="correct"?"✓":st==="present"?"↔":"×"}</small>}
                     </div>
                   );
                 })}
@@ -307,7 +312,7 @@ export const EquationleGame: React.FC<Props> = ({
       </div>
 
       {/* On-Screen Math Keyboard */}
-      <div className="paper-card" style={{ padding: 14 }}>
+      <div className="paper-card eq-keys" style={{ padding: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 6, marginBottom: 8 }}>
           {KEYS_ROW_1.map((k) => {
             const st = keyBestState[k];

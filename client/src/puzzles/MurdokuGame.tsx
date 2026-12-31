@@ -1,3 +1,4 @@
+import {useProgress} from '../utils/useProgress';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -35,6 +36,7 @@ export const MurdokuGame: React.FC<Props> = ({
   const [selectedTool, setSelectedTool] = useState<string>('X'); // 'X' or suspectId
   const [placements, setPlacements] = useState<Record<string, { row: number; col: number }>>({});
   const [eliminated, setEliminated] = useState<Set<string>>(new Set());
+  const [focusClue,setFocusClue]=useState('');
   const [checkedClues, setCheckedClues] = useState<Set<number>>(new Set());
   const [accusedCulpritId, setAccusedCulpritId] = useState('');
   const [vaultCode, setVaultCode] = useState('');
@@ -55,11 +57,15 @@ export const MurdokuGame: React.FC<Props> = ({
     });
   }, [date, student.yearLevel]);
 
-  useEffect(() => {
-    if (!puzzle || finished) return;
-    const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [puzzle, finished]);
+  useProgress([student.id,student.yearLevel,date,'Murdoku'].join(':'),puzzle,Boolean(finished),{placements, eliminated:Array.from(eliminated), checkedClues:Array.from(checkedClues), accusedCulpritId, vaultCode, attempts, selectedTool},saved=>{
+    setPlacements(saved.placements);
+    setEliminated(new Set(saved.eliminated));
+    setCheckedClues(new Set(saved.checkedClues));
+    setAccusedCulpritId(saved.accusedCulpritId);
+    setVaultCode(saved.vaultCode);
+    setAttempts(saved.attempts);
+    setSelectedTool(saved.selectedTool);
+  },setElapsedSec);
 
   if (!puzzle) {
     return (
@@ -282,7 +288,7 @@ export const MurdokuGame: React.FC<Props> = ({
                 </span>
                 <span className="tag tag-amber">Year {student.yearLevel} • {n}×{n} Manor</span>
                 <span className="tag" style={{ background: '#efe8fa', color: '#5b3a8c', borderColor: '#d4c1f0' }}>
-                  <Calculator size={11} /> Math Logic
+                  <Calculator size={11} /> Maths Logic
                 </span>
               </div>
               <div style={{ fontSize: 13.5, color: 'var(--ink-soft)', marginTop: 3 }}>{puzzle.caseStory}</div>
@@ -294,7 +300,7 @@ export const MurdokuGame: React.FC<Props> = ({
         </div>
 
         {/* Main Detective Desk: Left Manor Blueprint + Right Clues & Vault Lock */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(320px, 1fr)', gap: 18, alignItems: 'start' }}>
+        <div className="case-layout" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(320px, 1fr)', gap: 18, alignItems: 'start' }}>
           {/* LEFT: Suspect Portrait Cards + Rich Victorian Floor Plan */}
           <div className="paper-card" style={{ padding: 20, background: '#fffefb' }}>
             {/* Suspect Portrait Dossier Strip */}
@@ -445,6 +451,10 @@ export const MurdokuGame: React.FC<Props> = ({
 
                         const guest = suspectAt(r, c);
                         const obj = objectAt(r, c);
+                        const coords=colLetters[c]+(r+1);
+                        const spotlight=obj && focusClue.includes('the '+obj.name) &&
+                          (!focusClue.includes(obj.name+' in the ') || focusClue.includes(obj.name+' in the '+room.name)) &&
+                          (!/\([A-F]\d\)/.test(focusClue)||focusClue.includes('('+coords+')'));
                         const isElim = eliminated.has(`${r},${c}`);
                         const isWrongOrConflict =
                           guest && (wrongSuspectIds.has(guest.id) || conflictSuspectIds.has(guest.id));
@@ -478,6 +488,7 @@ export const MurdokuGame: React.FC<Props> = ({
                               padding: 2,
                               cursor: obj?.blocking ? 'not-allowed' : 'pointer',
                               ...floorStyle,
+                              outline:spotlight?'4px solid #b85511':undefined,outlineOffset:-5,
                               backgroundColor: isWrongOrConflict ? '#fae2e4' : floorStyle.backgroundColor,
                               borderTop: topWall ? '3px solid #2b231d' : '1px dashed rgba(43,35,29,0.18)',
                               borderLeft: leftWall ? '3px solid #2b231d' : '1px dashed rgba(43,35,29,0.18)',
@@ -639,9 +650,10 @@ export const MurdokuGame: React.FC<Props> = ({
                   const checked = checkedClues.has(idx);
                   return (
                     <button
-                      key={idx}
+                      key={idx} onFocus={()=>setFocusClue(clue.text)} onMouseEnter={()=>setFocusClue(clue.text)} onMouseLeave={()=>setFocusClue('')} onBlur={()=>setFocusClue('')} aria-pressed={checked}
                       type="button"
                       onClick={() => {
+                        setFocusClue(clue.text);
                         setCheckedClues((prev) => {
                           const next = new Set(prev);
                           if (next.has(idx)) next.delete(idx);

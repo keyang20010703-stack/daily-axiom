@@ -1,3 +1,4 @@
+import { isRankedStudent, isRankedSubmission } from '../shared/standings.js';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -22,7 +23,11 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3060;
 
-app.use(cors());
+app.use(cors({ origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/ }));
+app.use((req,res,next) => {
+  if (!['localhost','127.0.0.1'].includes(req.hostname) || (req.headers.origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin))) return res.sendStatus(403);
+  next();
+});
 app.use(express.json({ limit: '4mb' }));
 
 function requireAdmin(req, res, next) {
@@ -164,7 +169,7 @@ app.get('/api/daily', (req, res) => {
 
   const enabled = db.settings.enabledPuzzles || PUZZLE_TYPES;
   const cards = enabled.map((pt) => {
-    const subs = db.submissions.filter(
+    const subs = db.submissions.filter(isRankedSubmission).filter(
       (s) => s.date === dateStr && Number(s.yearLevel) === yearLevel && s.puzzleType === pt && !s.isArchive
     );
     const mySub = studentId ? subs.find((s) => s.studentId === studentId) || null : null;
@@ -449,7 +454,7 @@ app.post('/api/submissions', (req, res) => {
   }
 
   // Compute Year-separated rank (by Score & by Speed) for this puzzle today
-  const sameYearToday = db.submissions.filter(
+  const sameYearToday = db.submissions.filter(isRankedSubmission).filter(
     (s) =>
       s.date === dateStr &&
       Number(s.yearLevel) === Number(student.yearLevel) &&
@@ -482,7 +487,7 @@ app.get('/api/leaderboard', (req, res) => {
   const dateStr = String(req.query.date || getTodayDateString());
 
   if (scope === 'today') {
-    const subs = db.submissions.filter(
+    const subs = db.submissions.filter(isRankedSubmission).filter(
       (s) =>
         s.date === dateStr &&
         Number(s.yearLevel) === yearLevel &&
@@ -527,7 +532,7 @@ app.get('/api/leaderboard', (req, res) => {
   }
 
   // Overall Year Leaderboard
-  const students = db.students.filter((s) => Number(s.yearLevel) === yearLevel);
+  const students = db.students.filter((s) => isRankedStudent(s.id) && Number(s.yearLevel) === yearLevel);
   const entries = students.map((s) => {
     const stuSubs = db.submissions.filter((sub) => sub.studentId === s.id && !sub.isArchive && sub.won);
     const avgTimeSec =
@@ -740,6 +745,6 @@ if (fs.existsSync(clientDist)) {
 }
 
 loadDb();
-app.listen(PORT, '0.0.0.0', () => {
+app.listen(Number(PORT), '127.0.0.1', () => {
   console.log(`THE DAILY AXIOM API running at http://localhost:${PORT}`);
 });

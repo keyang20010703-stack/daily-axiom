@@ -1,3 +1,4 @@
+import {useProgress} from '../utils/useProgress';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Clock, Pencil, CheckCircle2, RotateCcw, Eraser } from 'lucide-react';
 import { api, formatTime } from '../api';
@@ -48,12 +49,25 @@ export const CalcudokuGame: React.FC<Props> = ({
     });
   }, [date, student.yearLevel]);
 
-  useEffect(() => {
-    if (!puzzle || finished) return;
-    const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [puzzle, finished]);
+  useProgress([student.id,student.yearLevel,date,'Calcudoku'].join(':'),puzzle,Boolean(finished),{board, notes, checksUsed, pencilMode, selected},saved=>{
+    setBoard(saved.board);
+    setNotes(saved.notes);
+    setChecksUsed(saved.checksUsed);
+    setPencilMode(saved.pencilMode);
+    setSelected(saved.selected);
+  },setElapsedSec);
 
+  type GridState = {board:number[][];notes:Record<string,number[]>};
+  const [past,setPast]=useState<GridState[]>([]);
+  const [future,setFuture]=useState<GridState[]>([]);
+  const remember=()=>{setPast(p=>[...p.slice(-59),{board,notes}]);setFuture([])};
+  const travel=(undo:boolean)=>{
+    const stack=undo?past:future; const item=stack[stack.length-1];
+    if(!item||finished)return;
+    (undo?setPast:setFuture)(stack.slice(0,-1));
+    (undo?setFuture:setPast)(p=>[...p,{board,notes}]);
+    setBoard(item.board);setNotes(item.notes);setWrongSet(new Set());setFeedback('');
+  };
   const setCellValue = (val: number) => {
     if (!puzzle || !selected || finished) return;
     const [r, c] = selected;
@@ -62,6 +76,7 @@ export const CalcudokuGame: React.FC<Props> = ({
       (cg) => cg.cells.length === 1 && cg.op === '' && cg.cells[0][0] === r && cg.cells[0][1] === c
     );
     if (singleGiven) return;
+    remember();
 
     setFeedback('');
     setWrongSet((prev) => {
@@ -81,15 +96,19 @@ export const CalcudokuGame: React.FC<Props> = ({
     }
 
     setBoard((prev) => prev.map((row, ri) => (ri === r ? row.map((v, ci) => (ci === c ? val : v)) : row)));
-    if (val > 0) {
-      setNotes((prev) => ({ ...prev, [`${r},${c}`]: [] }));
+    {
+      setNotes(prev => Object.fromEntries(Object.entries(prev).map(([key,numbers])=>{
+        const [row,col]=key.split(',').map(Number);
+        return [key,row===r && col===c ? [] : row===r || col===c ? numbers.filter(x=>x!==val) : numbers];
+      })));
     }
   };
 
   useEffect(() => {
     if (!puzzle || finished) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!selected) return;
+      if (!selected||e.ctrlKey||e.metaKey)return;
+      if(e.key.startsWith('Arrow'))e.preventDefault();
       const [r, c] = selected;
       if (e.key === 'ArrowUp') setSelected([Math.max(0, r - 1), c]);
       else if (e.key === 'ArrowDown') setSelected([Math.min(puzzle.size - 1, r + 1), c]);
@@ -176,6 +195,7 @@ export const CalcudokuGame: React.FC<Props> = ({
   const shareText = `THE DAILY AXIOM • Calcudoku ${n}×${n} (${date})\nYear ${student.yearLevel} • Solved in ⏱ ${formatTime(elapsedSec)} • Score: ${finished?.score ?? 0}\n🟪🟪🟪🟪`;
 
   const cellPx = n === 4 ? 82 : n === 5 ? 70 : 62;
+  const cellWidth='min('+cellPx+'px, calc((100cqw - 8px) / '+n+'))';
 
   return (
     <div className="container" style={{ maxWidth: 740 }}>
@@ -202,7 +222,7 @@ export const CalcudokuGame: React.FC<Props> = ({
               Calcudoku {n}×{n} <span className="tag">Year {student.yearLevel}</span>
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-              Place 1–{n} once per row & column so every bold cage matches its math target.
+              Place 1–{n} once per row & column so every bold cage matches its target.
             </div>
           </div>
         </div>
@@ -212,11 +232,11 @@ export const CalcudokuGame: React.FC<Props> = ({
       </div>
 
       {/* Grid Board */}
-      <div className="paper-card" style={{ padding: '24px 18px', textAlign: 'center', marginBottom: 16 }}>
+      <div className="paper-card calc-pad" style={{containerType:'inline-size',padding: '24px 18px', textAlign: 'center', marginBottom: 16 }}>
         <div
           style={{
             display: 'inline-grid',
-            gridTemplateColumns: `repeat(${n}, ${cellPx}px)`,
+            gridTemplateColumns: `repeat(${n}, ${cellWidth})`,
             border: '3px solid var(--ink)',
             borderRadius: 6,
             overflow: 'hidden',
@@ -240,25 +260,27 @@ export const CalcudokuGame: React.FC<Props> = ({
                 <button
                   key={`${r}-${c}`}
                   type="button"
+                  aria-label={'Row '+(r+1)+', column '+(c+1)+(val?', '+val:'')+(isGiven?', given':'')+(isWrong?', check value':'')}
+                  aria-pressed={isSel}
                   onClick={() => setSelected([r, c])}
                   style={{
-                    width: cellPx,
-                    height: cellPx,
+                    width: cellWidth, height: cellWidth,
+
                     position: 'relative',
                     padding: 0,
                     cursor: 'pointer',
                     background: isSel
-                      ? '#efe8fa'
+                      ? '#d5c6f5'
                       : isWrong
                         ? '#fae9eb'
                         : isGiven
-                          ? '#f5f2eb'
-                          : '#ffffff',
+                          ? '#e8e4dc'
+                          : selected && cellToCage[selected[0]][selected[1]]===cid ? '#ede5fb' : selected && (selected[0]===r||selected[1]===c)?'#f7f3ff':'#ffffff',
                     borderTop: topWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
                     borderLeft: leftWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
                     borderRight: rightWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
                     borderBottom: bottomWall ? '2.5px solid var(--ink)' : '1px dashed #d6cfc2',
-                    color: isWrong ? '#b8323b' : isGiven ? '#4c566a' : 'var(--ink)',
+                    color: isWrong ? '#b8323b' : isGiven ? '#41424a' : '#553a92',
                   }}
                 >
                   {labelCell[`${r},${c}`] && (
@@ -268,7 +290,7 @@ export const CalcudokuGame: React.FC<Props> = ({
                         position: 'absolute',
                         top: 3,
                         left: 5,
-                        fontSize: 11,
+                        fontSize: 'clamp(10px,3.6cqw,13px)',
                         fontWeight: 800,
                         color: '#6D4C9E',
                       }}
@@ -278,7 +300,7 @@ export const CalcudokuGame: React.FC<Props> = ({
                   )}
 
                   {val > 0 ? (
-                    <span className="font-serif" style={{ fontSize: cellPx * 0.42, fontWeight: 800 }}>
+                    <span className="font-serif" style={{ fontSize: 'min('+cellPx*0.42+'px, 6.5cqw)',display:'inline-block',paddingTop:7, fontWeight: 800 }}>
                       {val}
                     </span>
                   ) : cellNotes.length > 0 ? (
@@ -337,11 +359,14 @@ export const CalcudokuGame: React.FC<Props> = ({
           </button>
         </div>
 
-        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center', gap: 10 }}>
+        <div style={{ marginTop: 16, display: 'flex', flexWrap:'wrap', justifyContent: 'center', gap: 10 }}>
+          <button className="btn btn-outline btn-sm" disabled={!past.length||!!finished} onClick={()=>travel(true)}>Undo</button>
+          <button className="btn btn-outline btn-sm" disabled={!future.length||!!finished} onClick={()=>travel(false)}>Redo</button>
           <button
             type="button"
             className="btn btn-outline btn-sm"
             onClick={() => {
+              remember();
               setBoard((prev) =>
                 prev.map((row, r) => row.map((v, c) => (singleGivens.has(`${r},${c}`) ? v : 0)))
               );

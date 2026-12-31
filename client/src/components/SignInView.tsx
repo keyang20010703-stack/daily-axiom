@@ -1,3 +1,4 @@
+import {EditionArt} from './EditionArt';
 import React, { useState } from 'react';
 import { Shuffle, ArrowRight, Sparkles, BookOpen } from 'lucide-react';
 import { api } from '../api';
@@ -44,7 +45,7 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
 
   return (
     <div style={{ minHeight: 'calc(100vh - 70px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div className="paper-card anim-pop" style={{ maxWidth: 480, width: '100%', padding: '32px 30px' }}>
+      <div className="paper-card anim-pop sign-paper" style={{ maxWidth: 480, width: '100%', padding: '32px 30px' }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div
             style={{
@@ -65,15 +66,15 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
             {settings.platformName}
           </h1>
           <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--ink-soft)' }}>
-            Fresh daily math & logic puzzles tailored separately for Year 7, Year 8, and Year 9.
+            Five daily puzzles. A separate edition for each year level.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <div className="frontispiece">{(['equationle','krillion','target24','calcudoku','murdoku'] as const).map(id=><div key={id}><EditionArt id={id}/></div>)}</div><form onSubmit={handleSubmit}>
           {/* Step 1: Year Level */}
           <div style={{ marginBottom: 18 }}>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>
-              1. Select Your Year Level (Separate Puzzles & Leaderboard)
+              1. Choose your year level
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
               {([7, 8, 9] as YearLevel[]).map((yr) => (
@@ -115,15 +116,15 @@ export const SignInView: React.FC<SignInViewProps> = ({ settings, onSignedIn, on
           {/* Step 3: Name */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>
-              3. Display Name
+              3. Nickname
             </label>
             {settings.allowCustomNames ? (
               <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type="text"
+                <input style={{minWidth:0}}
+                  aria-label="Nickname" type="text"
                   className="input"
                   maxLength={22}
-                  placeholder="Enter your name or nickname..."
+                  placeholder="Choose a nickname"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoFocus

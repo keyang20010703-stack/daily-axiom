@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daily-axiom",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./client/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "daily-axiom-db",
+      "database_id": "123e665a-76c2-468f-87db-e89ec2b531b3"
+    }
+  ]
+}

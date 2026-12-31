@@ -1,0 +1,892 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Users,
+  Save,
+  RefreshCw,
+  Dices,
+  Edit3,
+  RotateCcw,
+  Trash2,
+  Download,
+  Lock,
+  CheckCircle2,
+  Calendar,
+} from 'lucide-react';
+import { api, formatTime } from '../api';
+import type { AdminOverview, AdminSettings, PuzzleType, YearLevel } from '../types';
+
+interface Props {
+  todayDate: string;
+  onSettingsChanged: () => void;
+}
+
+type StudioTab = 'control' | 'puzzles' | 'students';
+
+export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged }) => {
+  const [pin, setPin] = useState(() => sessionStorage.getItem('daily_axiom_pin') || '');
+  const [pinInput, setPinInput] = useState('');
+  const [authed, setAuthed] = useState(false);
+  const [authErr, setAuthErr] = useState('');
+
+  const [tab, setTab] = useState<StudioTab>('control');
+  const [selectedDate, setSelectedDate] = useState(todayDate);
+  const [selectedPuzzleType, setSelectedPuzzleType] = useState<PuzzleType>('equationle');
+  const [data, setData] = useState<AdminOverview | null>(null);
+  const [draft, setDraft] = useState<AdminSettings | null>(null);
+  const [toast, setToast] = useState('');
+
+  // Custom override modal state
+  const [editTarget, setEditTarget] = useState<{ year: YearLevel; puzzleType: PuzzleType } | null>(null);
+  const [customEq, setCustomEq] = useState('');
+  const [customEqHint, setCustomEqHint] = useState('');
+  const [customT24Cards, setCustomT24Cards] = useState('2, 3, 4, 6');
+  const [customT24Target, setCustomT24Target] = useState('24');
+  const [customCaseTitle, setCustomCaseTitle] = useState('');
+  const [customCaseStory, setCustomCaseStory] = useState('');
+
+  // Student roster filter & rename
+  const [yearFilter, setYearFilter] = useState<'ALL' | YearLevel>('ALL');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(''), 3200);
+  };
+
+  const loadOverview = async (activePin = pin, d = selectedDate) => {
+    try {
+      const ov = await api.getAdminOverview(activePin, d);
+      setData(ov);
+      setDraft(ov.settings);
+      setAuthed(true);
+    } catch (e) {
+      setAuthed(false);
+      sessionStorage.removeItem('daily_axiom_pin');
+      setAuthErr(e instanceof Error ? e.message : 'Authentication failed.');
+    }
+  };
+
+  useEffect(() => {
+    if (pin) loadOverview(pin, selectedDate);
+  }, [selectedDate]);
+
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthErr('');
+    try {
+      await api.verifyAdmin(pinInput);
+      sessionStorage.setItem('daily_axiom_pin', pinInput);
+      setPin(pinInput);
+      await loadOverview(pinInput, selectedDate);
+    } catch {
+      setAuthErr('Incorrect Teacher PIN (Default: 2026).');
+    }
+  };
+
+  const saveSettings = async () => {
+    if (!draft) return;
+    try {
+      const res = await api.updateAdminSettings(pin, draft);
+      if (res.settings.teacherPin !== pin) {
+        setPin(res.settings.teacherPin);
+        sessionStorage.setItem('daily_axiom_pin', res.settings.teacherPin);
+      }
+      notify('Settings saved & live across all Year levels!');
+      onSettingsChanged();
+      await loadOverview(res.settings.teacherPin, selectedDate);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Save failed.');
+    }
+  };
+
+  const handleReroll = async (yearLevel: YearLevel, puzzleType: PuzzleType) => {
+    await api.rerollPuzzle(pin, { date: selectedDate, yearLevel, puzzleType });
+    notify(`Generated a fresh ${puzzleType} puzzle for Year ${yearLevel} (${selectedDate})!`);
+    await loadOverview(pin, selectedDate);
+  };
+
+  const openCustomOverride = (year: YearLevel, puzzleType: PuzzleType) => {
+    const cur = data?.previews[puzzleType]?.[year] as Record<string, unknown> | undefined;
+    setEditTarget({ year, puzzleType });
+    if (puzzleType === 'equationle') {
+      setCustomEq(String(cur?.solution || ''));
+      setCustomEqHint(String(cur?.hint || ''));
+    } else if (puzzleType === 'target24') {
+      const rounds = (cur?.rounds as Array<{ cards: number[]; target: number }>) || [];
+      setCustomT24Cards((rounds[0]?.cards || [2, 3, 4, 6]).join(', '));
+      setCustomT24Target(String(rounds[0]?.target || 24));
+    } else if (puzzleType === 'murdoku') {
+      setCustomCaseTitle(String(cur?.caseTitle || ''));
+      setCustomCaseStory(String(cur?.caseStory || ''));
+    }
+  };
+
+  const saveCustomOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    let payload: Record<string, unknown> | null = null;
+    if (editTarget.puzzleType === 'equationle') {
+      payload = { solution: customEq.trim(), hint: customEqHint.trim() };
+    } else if (editTarget.puzzleType === 'target24') {
+      const cards = customT24Cards
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n));
+      if (cards.length !== 4) {
+        notify('Please enter exactly 4 comma-separated numbers (e.g. 2, 3, 4, 6).');
+        return;
+      }
+      const cur = data?.previews.target24[editTarget.year] as { rounds: Array<Record<string, unknown>> };
+      const rounds = [...(cur?.rounds || [])];
+      rounds[0] = { ...(rounds[0] || {}), label: 'Round 1 • Custom', cards, target: Number(customT24Target) || 24 };
+      payload = { rounds };
+    } else if (editTarget.puzzleType === 'murdoku') {
+      payload = { caseTitle: customCaseTitle.trim(), caseStory: customCaseStory.trim() };
+    }
+
+    try {
+      await api.overridePuzzle(pin, {
+        date: selectedDate,
+        yearLevel: editTarget.year,
+        puzzleType: editTarget.puzzleType,
+        customOverride: payload,
+      });
+      setEditTarget(null);
+      notify(`Custom puzzle saved for Year ${editTarget.year}!`);
+      await loadOverview(pin, selectedDate);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Override failed.');
+    }
+  };
+
+  const resetOverride = async (yearLevel: YearLevel, puzzleType: PuzzleType) => {
+    await api.overridePuzzle(pin, { date: selectedDate, yearLevel, puzzleType, customOverride: null });
+    notify(`Restored automatic daily generator for Year ${yearLevel}.`);
+    await loadOverview(pin, selectedDate);
+  };
+
+  const exportCsv = () => {
+    if (!data) return;
+    const header = 'Name,Year,Class,TotalScore,PuzzlesSolved,DailyStreak';
+    const rows = data.students.map((s) =>
+      [`"${s.name.replace(/"/g, '""')}"`, `Year ${s.yearLevel}`, s.className, s.totalScore, s.solvedCount, s.streak].join(',')
+    );
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `daily-axiom-students-${selectedDate}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // PIN Gate
+  if (!authed) {
+    return (
+      <div style={{ minHeight: 'calc(100vh - 76px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <div className="paper-card anim-pop" style={{ maxWidth: 420, width: '100%', padding: 30, textAlign: 'center', borderTop: '4px solid var(--ink)' }}>
+          <div style={{ width: 50, height: 50, borderRadius: 12, background: 'var(--ink)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
+            <ShieldCheck size={26} />
+          </div>
+          <h1 className="font-serif" style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>
+            Teacher Studio
+          </h1>
+          <p style={{ margin: '6px 0 18px', fontSize: 13, color: 'var(--ink-soft)' }}>
+            Control which daily puzzles are open, preview & re-roll Year 7/8/9 puzzles side-by-side, and view student submissions.
+          </p>
+          <form onSubmit={handleUnlock}>
+            <input
+              type="password"
+              className="input font-mono"
+              style={{ textAlign: 'center', fontSize: 20, letterSpacing: '0.25em', marginBottom: 14 }}
+              placeholder="PIN (Default: 2026)"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              autoFocus
+            />
+            {authErr && <div style={{ color: '#9e262e', fontSize: 13, marginBottom: 10, fontWeight: 600 }}>{authErr}</div>}
+            <button type="submit" className="btn btn-ink" style={{ width: '100%', padding: 12 }}>
+              Unlock Teacher Studio
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data || !draft) {
+    return <div className="container" style={{ textAlign: 'center', padding: 60 }}>Loading Teacher Studio...</div>;
+  }
+
+  const visibleStudents = data.students.filter((s) => yearFilter === 'ALL' || s.yearLevel === yearFilter);
+
+  return (
+    <div className="container">
+      {/* Header */}
+      <div
+        className="paper-card"
+        style={{
+          padding: '20px 24px',
+          marginBottom: 16,
+          borderTop: '4px solid var(--ink)',
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+        }}
+      >
+        <div>
+          <h1 className="font-serif" style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>
+            Teacher Studio
+          </h1>
+          <div style={{ fontSize: 13, color: 'var(--ink-soft)' }}>
+            Toggle today's active puzzles, compare Year 7/8/9 difficulty side-by-side, and review student creativity.
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => loadOverview()}>
+            <RefreshCw size={14} /> Refresh
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              sessionStorage.removeItem('daily_axiom_pin');
+              setAuthed(false);
+              setPin('');
+            }}
+          >
+            <Lock size={14} /> Lock
+          </button>
+        </div>
+      </div>
+
+      {toast && (
+        <div
+          className="paper-card anim-pop"
+          style={{
+            padding: '10px 16px',
+            marginBottom: 14,
+            background: '#e5f5ee',
+            borderColor: '#1E7F5C',
+            color: '#136145',
+            fontWeight: 700,
+            fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <CheckCircle2 size={16} /> {toast}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
+        <button type="button" className={`btn btn-sm ${tab === 'control' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('control')}>
+          <Sliders size={15} /> Daily Puzzle Controls
+        </button>
+        <button type="button" className={`btn btn-sm ${tab === 'puzzles' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('puzzles')}>
+          <Sparkles size={15} /> Year 7/8/9 Puzzle Studio
+        </button>
+        <button type="button" className={`btn btn-sm ${tab === 'students' ? 'btn-ink' : 'btn-outline'}`} onClick={() => setTab('students')}>
+          <Users size={15} /> Students & Submissions ({data.students.length})
+        </button>
+      </div>
+
+      {/* ==================== TAB 1: DAILY CONTROLS ==================== */}
+      {tab === 'control' && (
+        <div className="grid-2">
+          <div className="paper-card" style={{ padding: 22 }}>
+            <h3 className="font-serif" style={{ margin: '0 0 8px', fontSize: 20 }}>
+              Open Puzzle Types Today
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--ink-soft)' }}>
+              Choose how many puzzle types are open simultaneously for students (open just 1 featured puzzle, 2–3 favorites, or all 5!).
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+              {Object.values(data.puzzleMeta).map((pm) => {
+                const enabled = draft.enabledPuzzles.includes(pm.id);
+                return (
+                  <label
+                    key={pm.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      border: `1.5px solid ${enabled ? pm.accent : 'var(--border)'}`,
+                      background: enabled ? `${pm.accent}10` : 'var(--paper)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: 15, color: enabled ? pm.accent : 'var(--ink)' }}>
+                        {pm.title}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{pm.tagline}</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      style={{ width: 19, height: 19, accentColor: pm.accent }}
+                      onChange={() => {
+                        const next = enabled
+                          ? draft.enabledPuzzles.filter((x) => x !== pm.id)
+                          : [...draft.enabledPuzzles, pm.id];
+                        if (next.length > 0) setDraft({ ...draft, enabledPuzzles: next });
+                      }}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+
+            <button type="button" className="btn btn-emerald" style={{ width: '100%' }} onClick={saveSettings}>
+              <Save size={16} /> Save Active Puzzles
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="paper-card" style={{ padding: 22 }}>
+              <h3 className="font-serif" style={{ margin: '0 0 14px', fontSize: 20 }}>
+                Classroom Options
+              </h3>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={draft.allowArchive}
+                    onChange={(e) => setDraft({ ...draft, allowArchive: e.target.checked })}
+                  />
+                  Allow students to browse previous days (Archive Practice, unranked)
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={draft.allowCustomNames}
+                    onChange={(e) => setDraft({ ...draft, allowCustomNames: e.target.checked })}
+                  />
+                  Allow custom student nicknames (uncheck for Auto Safe Names)
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={draft.profanityFilter}
+                    onChange={(e) => setDraft({ ...draft, profanityFilter: e.target.checked })}
+                  />
+                  Enable school-safe profanity filter
+                </label>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--ink-soft)', marginBottom: 6 }}>
+                  Math Krillion Per-Prompt Clock
+                </label>
+                <select
+                  className="select"
+                  value={draft.krillionTimerSec}
+                  onChange={(e) => setDraft({ ...draft, krillionTimerSec: Number(e.target.value) })}
+                >
+                  <option value={0}>Relaxed (Untimed — Total Speed Tracked)</option>
+                  <option value={45}>45 Seconds per Prompt</option>
+                  <option value={25}>25 Seconds Blitz (Classic Krillion)</option>
+                </select>
+              </div>
+
+              <div className="grid-2" style={{ marginBottom: 16 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--ink-soft)', marginBottom: 5 }}>
+                    Publication Title
+                  </label>
+                  <input
+                    className="input"
+                    value={draft.platformName}
+                    onChange={(e) => setDraft({ ...draft, platformName: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--ink-soft)', marginBottom: 5 }}>
+                    Teacher PIN
+                  </label>
+                  <input
+                    className="input font-mono"
+                    value={draft.teacherPin}
+                    onChange={(e) => setDraft({ ...draft, teacherPin: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <button type="button" className="btn btn-ink" style={{ width: '100%' }} onClick={saveSettings}>
+                <Save size={16} /> Save Classroom Options
+              </button>
+            </div>
+
+            <div className="paper-card" style={{ padding: 20, borderColor: '#ecc0c4' }}>
+              <div style={{ fontWeight: 800, color: '#9e262e', marginBottom: 6 }}>Reset Leaderboards</div>
+              <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--ink-soft)' }}>
+                Clear scores & submissions for a fresh week or term (per Year or All Years).
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {([7, 8, 9] as YearLevel[]).map((yr) => (
+                  <button
+                    key={yr}
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={async () => {
+                      if (!window.confirm(`Reset Year ${yr} scores & submissions?`)) return;
+                      await api.resetLeaderboard(pin, yr);
+                      notify(`Year ${yr} leaderboard reset.`);
+                      await loadOverview();
+                    }}
+                  >
+                    Reset Year {yr}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-crimson btn-sm"
+                  onClick={async () => {
+                    if (!window.confirm('Reset ALL Year 7, 8, and 9 leaderboards?')) return;
+                    await api.resetLeaderboard(pin, 'ALL');
+                    notify('All leaderboards reset.');
+                    await loadOverview();
+                  }}
+                >
+                  Reset All Years
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 2: YEAR 7/8/9 SIDE-BY-SIDE PUZZLE STUDIO ==================== */}
+      {tab === 'puzzles' && (
+        <div>
+          <div
+            className="paper-card"
+            style={{
+              padding: '16px 20px',
+              marginBottom: 18,
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Calendar size={17} />
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Schedule Date:</label>
+              <input
+                type="date"
+                className="input font-mono"
+                style={{ width: 'auto', padding: '7px 12px' }}
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+              />
+              {selectedDate !== data.todayDate && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedDate(data.todayDate)}>
+                  Jump to Today
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {Object.values(data.puzzleMeta).map((pm) => (
+                <button
+                  key={pm.id}
+                  type="button"
+                  className={`btn btn-sm ${selectedPuzzleType === pm.id ? 'btn-ink' : 'btn-outline'}`}
+                  onClick={() => setSelectedPuzzleType(pm.id)}
+                >
+                  {pm.title}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3 Side-by-Side Year Columns */}
+          <div className="grid-3">
+            {([7, 8, 9] as YearLevel[]).map((yr) => {
+              const p = data.previews[selectedPuzzleType]?.[yr] as Record<string, unknown>;
+              const meta = data.puzzleMeta[selectedPuzzleType];
+              return (
+                <div key={yr} className="paper-card" style={{ padding: 20, borderTop: `4px solid ${meta.accent}` }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <h3 className="font-serif" style={{ margin: 0, fontSize: 21 }}>
+                      Year {yr}
+                    </h3>
+                    {Boolean(p?.isCustom) ? (
+                      <span className="tag tag-amber">Custom Override</span>
+                    ) : (
+                      <span className="tag tag-emerald">Auto-Generated</span>
+                    )}
+                  </div>
+
+                  {/* Preview Content by Puzzle Type */}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 12,
+                      background: 'var(--paper)',
+                      border: '1px solid var(--border)',
+                      fontSize: 13,
+                      lineHeight: 1.5,
+                      minHeight: 180,
+                      marginBottom: 14,
+                    }}
+                  >
+                    {selectedPuzzleType === 'equationle' && (
+                      <div>
+                        <div style={{ color: 'var(--ink-muted)', fontSize: 11, fontWeight: 700 }}>HIDDEN EQUATION ({String(p.length)} TILES)</div>
+                        <div className="font-mono" style={{ fontSize: 22, fontWeight: 800, color: '#1E7F5C', margin: '6px 0 10px' }}>
+                          {String(p.solution)}
+                        </div>
+                        <div style={{ color: 'var(--ink-soft)' }}>{String(p.hint)}</div>
+                      </div>
+                    )}
+
+                    {selectedPuzzleType === 'krillion' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {((p.prompts as Array<{ tier: string; prompt: string }>) || []).map((pr, i) => (
+                          <div key={i} style={{ paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                            <strong style={{ color: '#1A6B8A' }}>{i + 1}. [{pr.tier}]</strong> {pr.prompt}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {selectedPuzzleType === 'target24' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {((p.rounds as Array<{ label: string; cards: number[]; target: number; sampleSolution: string }>) || []).map((rd, i) => (
+                          <div key={i} style={{ paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                            <div style={{ fontWeight: 700, color: '#B8323B' }}>{rd.label} → Target {rd.target}</div>
+                            <div className="font-mono">Cards: [{rd.cards.join(', ')}]</div>
+                            <div className="font-mono" style={{ fontSize: 12, color: '#1E7F5C' }}>
+                              Sample: {rd.sampleSolution}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {selectedPuzzleType === 'calcudoku' && (
+                      <div>
+                        <div style={{ fontWeight: 700, color: '#6D4C9E', marginBottom: 8 }}>
+                          {String(p.size)}×{String(p.size)} Unique-Solution Grid ({((p.cages as unknown[]) || []).length} cages)
+                        </div>
+                        <pre className="font-mono" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+                          {((p.solution as number[][]) || []).map((row) => row.join('  ')).join('\n')}
+                        </pre>
+                      </div>
+                    )}
+
+                    {selectedPuzzleType === 'murdoku' && (
+                      <div>
+                        <div style={{ fontWeight: 800, color: '#C47A1C', marginBottom: 4 }}>
+                          {String(p.caseTitle)} ({String(p.size)}×{String(p.size)})
+                        </div>
+                        <div style={{ fontSize: 12, marginBottom: 8 }}>
+                          Artifact Room: <strong>{String(p.artifactRoomName)}</strong> ({String(p.artifactName)})
+                        </div>
+                        <div style={{ fontSize: 12, color: '#1E7F5C', fontWeight: 700, marginBottom: 8 }}>
+                          Culprit:{' '}
+                          {((p.suspects as Array<{ id: string; name: string }>) || []).find((s) => s.id === p.culpritId)?.name}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+                          {((p.clues as string[]) || []).length} verified unique-solution clues generated.
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Controls */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ flex: 1 }}
+                      onClick={() => handleReroll(yr, selectedPuzzleType)}
+                    >
+                      <Dices size={14} /> Re-Roll New
+                    </button>
+                    {['equationle', 'target24', 'murdoku'].includes(selectedPuzzleType) && (
+                      <button
+                        type="button"
+                        className="btn btn-ink btn-sm"
+                        onClick={() => openCustomOverride(yr, selectedPuzzleType)}
+                      >
+                        <Edit3 size={14} /> Custom
+                      </button>
+                    )}
+                    {Boolean(p?.isCustom) && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => resetOverride(yr, selectedPuzzleType)}
+                        title="Revert to Auto Daily Generator"
+                      >
+                        <RotateCcw size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 3: STUDENTS & CREATIVE SUBMISSIONS ==================== */}
+      {tab === 'students' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="paper-card" style={{ padding: 20 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {(['ALL', 7, 8, 9] as const).map((yr) => (
+                  <button
+                    key={String(yr)}
+                    type="button"
+                    className={`btn btn-sm ${yearFilter === yr ? 'btn-ink' : 'btn-outline'}`}
+                    onClick={() => setYearFilter(yr)}
+                  >
+                    {yr === 'ALL' ? 'All Years' : `Year ${yr}`}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={exportCsv}>
+                <Download size={14} /> Export CSV
+              </button>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table className="ed-table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Year / Class</th>
+                    <th>Total Score</th>
+                    <th>Solved</th>
+                    <th>Streak</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleStudents.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        {renamingId === s.id ? (
+                          <input
+                            className="input"
+                            style={{ width: 150, padding: '5px 8px' }}
+                            value={renameText}
+                            onChange={(e) => setRenameText(e.target.value)}
+                          />
+                        ) : (
+                          <strong>{s.name}</strong>
+                        )}
+                      </td>
+                      <td>
+                        <span className="tag">Year {s.yearLevel} • {s.className}</span>
+                      </td>
+                      <td className="font-mono" style={{ fontWeight: 700 }}>{s.totalScore.toLocaleString()}</td>
+                      <td className="font-mono">{s.solvedCount}</td>
+                      <td className="font-mono">{s.streak}d</td>
+                      <td>
+                        {renamingId === s.id ? (
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-emerald btn-sm"
+                              onClick={async () => {
+                                await api.updateStudent(pin, s.id, { name: renameText });
+                                setRenamingId(null);
+                                notify('Student renamed.');
+                                await loadOverview();
+                              }}
+                            >
+                              Save
+                            </button>
+                            <button type="button" className="btn btn-outline btn-sm" onClick={() => setRenamingId(null)}>
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                setRenamingId(s.id);
+                                setRenameText(s.name);
+                              }}
+                            >
+                              Rename
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ color: '#9e262e' }}
+                              onClick={async () => {
+                                if (!window.confirm(`Remove ${s.name}?`)) return;
+                                await api.deleteStudent(pin, s.id);
+                                notify(`Removed ${s.name}.`);
+                                await loadOverview();
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Creative Answers & Recent Submissions Log */}
+          <div className="paper-card" style={{ padding: 20 }}>
+            <h3 className="font-serif" style={{ margin: '0 0 12px', fontSize: 20 }}>
+              Recent Submissions & Creative Student Answers
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {data.recentSubmissions.slice(0, 20).map((sub) => {
+                const krillionAns = (sub.details?.answers as Array<{ answer: string; depth: number }>) || null;
+                const t24Exprs = (sub.details?.expressions as string[]) || null;
+                return (
+                  <div
+                    key={sub.id}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      background: 'var(--paper)',
+                      border: '1px solid var(--border)',
+                      fontSize: 13,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <div>
+                        <strong>{sub.studentName}</strong> (Year {sub.yearLevel} • {sub.className}) —{' '}
+                        <strong>{data.puzzleMeta[sub.puzzleType]?.title}</strong> ({sub.date})
+                      </div>
+                      <div className="font-mono" style={{ fontWeight: 700 }}>
+                        {sub.score} pts • ⏱ {formatTime(sub.timeSec)}
+                      </div>
+                    </div>
+                    {krillionAns && (
+                      <div style={{ marginTop: 6, fontSize: 12, color: '#12536b' }}>
+                        Krillion Answers:{' '}
+                        {krillionAns.map((a, i) => (
+                          <span key={i} className="tag tag-teal" style={{ marginRight: 5 }}>
+                            {a.answer} ({a.depth}m)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {t24Exprs && (
+                      <div style={{ marginTop: 6, fontSize: 12, color: '#9e262e' }}>
+                        Expressions:{' '}
+                        {t24Exprs.map((ex, i) => (
+                          <span key={i} className="tag tag-crimson font-mono" style={{ marginRight: 5 }}>
+                            {ex}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Puzzle Override Modal */}
+      {editTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 200,
+            background: 'rgba(22, 29, 43, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 18,
+          }}
+        >
+          <div className="paper-card anim-pop" style={{ maxWidth: 480, width: '100%', padding: 24 }}>
+            <h3 className="font-serif" style={{ margin: '0 0 14px', fontSize: 22 }}>
+              Custom {data.puzzleMeta[editTarget.puzzleType].title} — Year {editTarget.year} ({selectedDate})
+            </h3>
+            <form onSubmit={saveCustomOverride}>
+              {editTarget.puzzleType === 'equationle' && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                      Valid Math Equation (e.g. 12*5-8=52)
+                    </label>
+                    <input className="input font-mono" required value={customEq} onChange={(e) => setCustomEq(e.target.value)} />
+                  </div>
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>Optional Hint</label>
+                    <input className="input" value={customEqHint} onChange={(e) => setCustomEqHint(e.target.value)} />
+                  </div>
+                </>
+              )}
+
+              {editTarget.puzzleType === 'target24' && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>
+                      Round 1 Cards (4 comma-separated integers)
+                    </label>
+                    <input className="input font-mono" required value={customT24Cards} onChange={(e) => setCustomT24Cards(e.target.value)} />
+                  </div>
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>Target Number</label>
+                    <input className="input font-mono" required value={customT24Target} onChange={(e) => setCustomT24Target(e.target.value)} />
+                  </div>
+                </>
+              )}
+
+              {editTarget.puzzleType === 'murdoku' && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>Case Title</label>
+                    <input className="input" required value={customCaseTitle} onChange={(e) => setCustomCaseTitle(e.target.value)} />
+                  </div>
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 5 }}>Cozy Story Blurb</label>
+                    <textarea className="textarea" rows={3} required value={customCaseStory} onChange={(e) => setCustomCaseStory(e.target.value)} />
+                  </div>
+                </>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setEditTarget(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-ink">
+                  <Save size={15} /> Save Custom Puzzle
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

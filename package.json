@@ -1,0 +1,17 @@
+{
+  "name": "daily-axiom",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "THE DAILY AXIOM - Year 7-9 Daily Math & Logic Puzzles (Wordle, Krillion, Target 24, Calcudoku, Cozy Murdoku)",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -k -n API,WEB -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "node server/index.js",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

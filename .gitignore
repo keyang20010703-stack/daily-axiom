@@ -1,0 +1,11 @@
+node_modules/
+client/dist/
+server/data/db.json
+server/data/db.json.tmp
+.wrangler/
+.dev.vars
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

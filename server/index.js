@@ -51,7 +51,7 @@ function stripSecretsForStudent(puzzle) {
     return safe;
   }
   if (puzzle.type === 'murdoku') {
-    const { solution, culpritId, ...safe } = puzzle;
+    const { solution, culpritId, vaultAnswer, ...safe } = puzzle;
     return safe;
   }
   if (puzzle.type === 'calcudoku') {
@@ -347,15 +347,14 @@ app.post('/api/puzzle/calcudoku/check', (req, res) => {
   res.json({ solved, wrongCells, complete });
 });
 
-// Murdoku Mystery verification
+// Murdoku Mystery verification (guest positions + culprit + algebraic vault code)
 app.post('/api/puzzle/murdoku/verify', (req, res) => {
   const db = loadDb();
-  const { date, yearLevel, placements, accusedCulpritId } = req.body || {};
+  const { date, yearLevel, placements, accusedCulpritId, vaultCode } = req.body || {};
   const dateStr = String(date || getTodayDateString());
   const yr = [7, 8, 9].includes(Number(yearLevel)) ? Number(yearLevel) : 7;
   const full = getFullPuzzle(db, dateStr, yr, 'murdoku');
 
-  // placements: [{ suspectId, row, col }]
   let correctPlacements = 0;
   const wrongSuspectIds = [];
   for (const sol of full.solution) {
@@ -370,12 +369,17 @@ app.post('/api/puzzle/murdoku/verify', (req, res) => {
   }
 
   const culpritRight = accusedCulpritId === full.culpritId;
-  const solved = correctPlacements === full.solution.length && culpritRight;
+  const vaultRight =
+    vaultCode !== undefined &&
+    String(vaultCode).trim() !== '' &&
+    Number(String(vaultCode).trim()) === Number(full.vaultAnswer);
+  const solved = correctPlacements === full.solution.length && culpritRight && vaultRight;
   res.json({
     solved,
     correctPlacements,
     totalSuspects: full.solution.length,
     culpritRight,
+    vaultRight,
     wrongSuspectIds,
     culpritName: solved ? full.suspects.find((s) => s.id === full.culpritId)?.name : undefined,
   });

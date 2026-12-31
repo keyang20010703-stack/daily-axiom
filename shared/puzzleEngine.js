@@ -1260,38 +1260,22 @@ const ALL_SUSPECTS = [
 ];
 
 const ALL_ROOMS = [
-  { id: 'library', name: 'Library', bg: '#F4EDE1', landmark: 'Bookshelf' },
-  { id: 'conservatory', name: 'Conservatory', bg: '#E6F2EB', landmark: 'Fountain' },
-  { id: 'observatory', name: 'Observatory', bg: '#E7EEF6', landmark: 'Telescope' },
-  { id: 'study', name: 'Study', bg: '#F6E8E8', landmark: 'Fireplace' },
-  { id: 'gallery', name: 'Gallery', bg: '#F1EAF7', landmark: 'Globe' },
-  { id: 'clockroom', name: 'Clockroom', bg: '#F7F1DC', landmark: 'Pendulum' },
+  { id: 'library', name: 'Library', bg: '#F4ECE0', floor: 'wood', landmark: 'Bookshelf', icon: 'bookshelf' },
+  { id: 'conservatory', name: 'Conservatory', bg: '#E5F2EA', floor: 'botanical', landmark: 'Fountain', icon: 'fountain' },
+  { id: 'observatory', name: 'Observatory', bg: '#E5EEF7', floor: 'starlight', landmark: 'Telescope', icon: 'telescope' },
+  { id: 'study', name: 'Study', bg: '#F6E8E8', floor: 'parquet', landmark: 'Fireplace', icon: 'fireplace' },
+  { id: 'gallery', name: 'Gallery', bg: '#EFEAF6', floor: 'marble', landmark: 'Globe', icon: 'globe' },
+  { id: 'clockroom', name: 'Clockroom', bg: '#F7F0DB', floor: 'brass', landmark: 'Grand Clock', icon: 'clock' },
 ];
 
-// Generate all permutations of [0..n-1] (n <= 6 -> max 720, runs in <0.5ms!)
-function allPermutations(n) {
-  const res = [];
-  const arr = Array.from({ length: n }, (_, i) => i);
-  function perm(k) {
-    if (k === n) {
-      res.push([...arr]);
-      return;
-    }
-    for (let i = k; i < n; i++) {
-      [arr[k], arr[i]] = [arr[i], arr[k]];
-      perm(k + 1);
-      [arr[k], arr[i]] = [arr[i], arr[k]];
-    }
-  }
-  perm(0);
-  return res;
-}
-
-const PERM_CACHE = {
-  4: allPermutations(4),
-  5: allPermutations(5),
-  6: allPermutations(6),
-};
+const EXTRA_DECOR = [
+  { icon: 'cat', name: 'Sleeping Cat', blocking: true },
+  { icon: 'plant', name: 'Potted Fern', blocking: true },
+  { icon: 'armchair', name: 'Velvet Armchair', blocking: true },
+  { icon: 'table', name: 'Tea Table', blocking: true },
+  { icon: 'lamp', name: 'Brass Lamp', blocking: true },
+  { icon: 'rug', name: 'Persian Rug', blocking: false },
+];
 
 export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverride = null) {
   const n = yearLevel === 7 ? 4 : yearLevel === 8 ? 5 : 6;
@@ -1302,50 +1286,31 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
   const suspects = shuffleWith(rng, ALL_SUSPECTS).slice(0, n);
   const rooms = shuffleWith(rng, ALL_ROOMS).slice(0, n);
 
-  // Ground truth: suspect i is placed at row = rowOfSuspect[i], col = colOfSuspect[i]
-  // To make solving clean: row i has suspect i? No, let each suspect i have unique row r[i] AND unique col c[i]!
-  //Wait: in Murdoku, EVERY row has 1 suspect and EVERY column has 1 suspect!
-  // Let's index suspects by their TRUE ROW or map suspect i -> (row=i? No, row shouldn't be fixed to suspect index, or else players know each suspect's row!)
-  // Better: assign suspect[i] to cell (trueRow[i], trueCol[i]) where trueRow is a permutation of 0..n-1 AND trueCol is a permutation of 0..n-1!
-  // Wait: to keep the solver instant (<5ms) even for n=6, each suspect is placed on a specific (row, col). Wait: (n!)^2 for n=6 is 518,400 — still huge if naive!
-  // SUPER CLEAN MURDOKU STRUCTURE:
-  // Just like authentic Murdoku, each ROW represents 1 suspect's coordinate? No — in Murdoku each cell on the N×N floor plan has a Room, and the suspects are placed on the N×N grid (1 per row, 1 per col).
-  // How do we solve uniqueness cleanly for N=4,5,6?
-  // Put suspects on fixed labeled rows? NO, that's too easy! Instead:
-  // Fix 1 coordinate per clue? Even better: our backtracking CSP solver over (suspect i -> (r, c)) with forward-checking solves N=6 in ~2ms!! Let's check!
-  // Actually, let's build a clean room layout where each of the N rooms is a clean rectangular/L-shaped region on the N×N grid, AND each suspect occupies a unique row & unique column!
-  // Let's assign rooms neatly so the floor plan looks like a gorgeous architectural blueprint:
-
-  // Build N contiguous rectangular/band rooms covering the N×N grid, where Room 0 is the "Artifact Room"
-  // and ONLY the Culprit (suspect 0) stands inside Room 0!
   const trueRows = shuffleWith(rng, Array.from({ length: n }, (_, i) => i));
   const trueCols = shuffleWith(rng, Array.from({ length: n }, (_, i) => i));
-  const culpritIdx = 0; // suspects[0] is the Culprit
+  const culpritIdx = 0;
 
-  // Create architectural rooms via Voronoi / nearest-seed assignment from N room anchors,
-  // ensuring the Artifact Room (room 0) contains ONLY culprit's cell among true suspect cells!
-  // Simplest clean architectural partition:
-  // Make Room 0 a 2×2 corner or 1×2 alcove around the culprit's cell that contains NO other suspect!
+  // Build contiguous architectural rooms where Room 0 (Artifact Room) holds ONLY the Culprit among guests
   const roomGrid = Array.from({ length: n }, () => new Array(n).fill(-1));
   const culpritR = trueRows[culpritIdx];
   const culpritC = trueCols[culpritIdx];
-
-  // Mark culprit cell as Room 0 (Artifact Room)
   roomGrid[culpritR][culpritC] = 0;
-  // Give Room 0 one or two empty adjacent cells (no other suspects!) so it's a real multi-cell room
-  const isOtherSuspect = (r, c) =>
-    suspects.some((_, idx) => idx !== culpritIdx && trueRows[idx] === r && trueCols[idx] === c);
 
+  const isSuspectCell = (r, c) =>
+    suspects.some((_, idx) => trueRows[idx] === r && trueCols[idx] === c);
+
+  // Give Room 0 at least 1-2 empty neighbor cells so the Artifact Pedestal has a dedicated tile
+  let room0Extras = 0;
   for (const [dr, dc] of shuffleWith(rng, [[0, 1], [1, 0], [0, -1], [-1, 0]])) {
     const nr = culpritR + dr;
     const nc = culpritC + dc;
-    if (nr >= 0 && nr < n && nc >= 0 && nc < n && roomGrid[nr][nc] === -1 && !isOtherSuspect(nr, nc)) {
+    if (nr >= 0 && nr < n && nc >= 0 && nc < n && roomGrid[nr][nc] === -1 && !isSuspectCell(nr, nc)) {
       roomGrid[nr][nc] = 0;
-      if (rng() < 0.65) break;
+      room0Extras++;
+      if (room0Extras >= (n >= 5 ? 2 : 1)) break;
     }
   }
 
-  // Assign remaining cells to rooms 1..(n-1) by growing from the remaining suspects' cells (guarantees contiguous nice rooms!)
   const queue = [];
   for (let i = 1; i < n; i++) {
     roomGrid[trueRows[i]][trueCols[i]] = i;
@@ -1363,165 +1328,341 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     }
   }
 
-  // Place 1 Landmark icon in each room (on an empty cell if possible, else on a room cell)
-  const landmarks = rooms.map((rm, rid) => {
-    const cellsInRoom = [];
+  // Place rich illustrated Manor Furniture & Objects ONLY on non-suspect cells
+  // Blocking furniture tiles cannot hold standing guests (authentic Murdoku mechanic!)
+  const objects = [];
+  const occupiedObjSet = new Set();
+
+  const tryAddObject = (r, c, roomId, icon, name, blocking, isArtifact = false) => {
+    const key = `${r},${c}`;
+    if (isSuspectCell(r, c) || occupiedObjSet.has(key)) return false;
+    occupiedObjSet.add(key);
+    objects.push({ id: `obj-${objects.length + 1}`, roomId, icon, name, row: r, col: c, blocking, isArtifact });
+    return true;
+  };
+
+  // 1. Place Missing Artifact in Room 0 + 1 signature room furniture item in each other room
+  for (let rid = 0; rid < n; rid++) {
+    const rm = rooms[rid];
+    const emptyInRoom = [];
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
-        if (roomGrid[r][c] === rid) cellsInRoom.push([r, c]);
+        if (roomGrid[r][c] === rid && !isSuspectCell(r, c)) emptyInRoom.push([r, c]);
       }
     }
-    const emptyPreferred = cellsInRoom.filter(([r, c]) => !suspects.some((_, i) => trueRows[i] === r && trueCols[i] === c));
-    const [lr, lc] = pick(rng, emptyPreferred.length > 0 ? emptyPreferred : cellsInRoom);
-    return {
-      roomId: rid,
-      name: rid === 0 ? baseCase.artifact : rm.landmark,
-      isArtifact: rid === 0,
-      row: lr,
-      col: lc,
-    };
-  });
+    if (emptyInRoom.length > 0) {
+      const [or, oc] = pick(rng, emptyInRoom);
+      tryAddObject(
+        or,
+        oc,
+        rid,
+        rid === 0 ? 'artifact' : rm.icon,
+        rid === 0 ? baseCase.artifact : rm.landmark,
+        true,
+        rid === 0
+      );
+    }
+  }
 
-  // Notice: because each room rid (0..n-1) contains EXACTLY ONE suspect (suspect i is in room i!),
-  // we can give room clues, row/col math clues, relative direction clues, and landmark clues!
-  // Let's build a rich pool of TRUE clues and verify via fast backtracking CSP that the selected clues uniquely determine EVERY suspect's exact (row, col)!
+  // 2. Scatter extra cozy decor (Sleeping Cat, Potted Fern, Velvet Armchair, Persian Rug, etc.)
+  // while keeping at least 2 open walkable tiles in every row & column!
+  const targetExtra = yearLevel === 7 ? 3 : yearLevel === 8 ? 5 : 7;
+  const decorPool = shuffleWith(rng, [...EXTRA_DECOR, ...EXTRA_DECOR]);
+  const allEmpty = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!isSuspectCell(r, c) && !occupiedObjSet.has(`${r},${c}`)) {
+        allEmpty.push([r, c]);
+      }
+    }
+  }
 
-  // Each clue has: { id, text, category, test(pos) } where pos[i] = { r, c } (or null if unassigned)
+  const openInRow = (r) => {
+    let cnt = 0;
+    for (let c = 0; c < n; c++) {
+      const obj = objects.find((o) => o.row === r && o.col === c && o.blocking);
+      if (!obj) cnt++;
+    }
+    return cnt;
+  };
+  const openInCol = (c) => {
+    let cnt = 0;
+    for (let r = 0; r < n; r++) {
+      const obj = objects.find((o) => o.row === r && o.col === c && o.blocking);
+      if (!obj) cnt++;
+    }
+    return cnt;
+  };
+
+  let addedExtra = 0;
+  for (const [r, c] of shuffleWith(rng, allEmpty)) {
+    if (addedExtra >= targetExtra) break;
+    const dec = decorPool[addedExtra % decorPool.length];
+    if (dec.blocking && (openInRow(r) <= 2 || openInCol(c) <= 2)) continue;
+    if (tryAddObject(r, c, roomGrid[r][c], dec.icon, dec.name, dec.blocking, false)) {
+      addedExtra++;
+    }
+  }
+
+  const blockedSet = new Set(objects.filter((o) => o.blocking).map((o) => `${o.row},${o.col}`));
+
+  // ==================== BUILD YEAR-CALIBRATED MATH + SPATIAL CLUES ====================
   const candidateClues = [];
-  const colLetter = (c) => String.fromCharCode(65 + c); // A, B, C, D...
+  const colLetter = (c) => String.fromCharCode(65 + c);
 
-  // Type A: Room clues for each suspect (except we hide the Culprit's direct room clue so the player has to deduce who's in the Artifact Room!)
+  // Room clues for non-culprit suspects (Culprit's Artifact Room stays hidden to deduce!)
   for (let i = 1; i < n; i++) {
-    const s = suspects[i];
-    const rm = rooms[i];
     candidateClues.push({
       id: `room-${i}`,
+      tag: 'ROOM',
       priority: 1,
-      text: `${s.name} is inside the ${rm.name}.`,
+      text: `${suspects[i].name} is inside the ${rooms[i].name}.`,
       check: (r, c, idx) => (idx === i ? roomGrid[r][c] === i : true),
       pairCheck: null,
     });
   }
 
-  // Type B: Row/Col math & parity clues (great for Year 7-9 math flavor!)
+  // Object adjacency & alignment clues (classic Murdoku charm!)
+  const namedObjects = objects.filter((o) => !o.isArtifact);
+  for (let i = 0; i < n; i++) {
+    const s = suspects[i];
+    const sr = trueRows[i];
+    const sc = trueCols[i];
+
+    for (const obj of namedObjects) {
+      const manhattan = Math.abs(sr - obj.row) + Math.abs(sc - obj.col);
+      if (manhattan === 1) {
+        const dir =
+          sr < obj.row ? 'North of' : sr > obj.row ? 'South of' : sc < obj.col ? 'West of' : 'East of';
+        candidateClues.push({
+          id: `obj-adj-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 1,
+          text: `${s.name} is standing directly ${dir} the ${obj.name}.`,
+          check: (r, c, idx) => {
+            if (idx !== i) return true;
+            if (dir === 'North of') return r === obj.row - 1 && c === obj.col;
+            if (dir === 'South of') return r === obj.row + 1 && c === obj.col;
+            if (dir === 'West of') return r === obj.row && c === obj.col - 1;
+            return r === obj.row && c === obj.col + 1;
+          },
+          pairCheck: null,
+        });
+      } else if (yearLevel === 9 && manhattan === 2) {
+        candidateClues.push({
+          id: `obj-dist-${i}-${obj.id}`,
+          tag: 'MATH',
+          priority: 1,
+          text: `${s.name} is a grid distance of exactly 2 steps (|Δr| + |Δc| = 2) from the ${obj.name}.`,
+          check: (r, c, idx) => (idx === i ? Math.abs(r - obj.row) + Math.abs(c - obj.col) === 2 : true),
+          pairCheck: null,
+        });
+      }
+      if (sr === obj.row) {
+        candidateClues.push({
+          id: `obj-row-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 2,
+          text: `${s.name} is in the same row as the ${obj.name}.`,
+          check: (r, _c, idx) => (idx === i ? r === obj.row : true),
+          pairCheck: null,
+        });
+      }
+      if (sc === obj.col) {
+        candidateClues.push({
+          id: `obj-col-${i}-${obj.id}`,
+          tag: 'SPATIAL',
+          priority: 2,
+          text: `${s.name} is in the same column as the ${obj.name}.`,
+          check: (_r, c, idx) => (idx === i ? c === obj.col : true),
+          pairCheck: null,
+        });
+      }
+    }
+  }
+
+  // Year 7 / 8 / 9 Curriculum Mathematics Coordinate Clues!
   for (let i = 0; i < n; i++) {
     const s = suspects[i];
     const r1 = trueRows[i] + 1;
     const c1 = trueCols[i] + 1;
 
+    // Product clue (Row × Col)
+    const prod = r1 * c1;
+    candidateClues.push({
+      id: `math-prod-${i}`,
+      tag: 'MATH',
+      priority: 1,
+      text: `For ${s.name}, Row × Column = ${prod} (using A=1, B=2...).`,
+      check: (r, c, idx) => (idx === i ? (r + 1) * (c + 1) === prod : true),
+      pairCheck: null,
+    });
+
+    // Sum clue (Row + Col)
+    const sum = r1 + c1;
+    candidateClues.push({
+      id: `math-sum-${i}`,
+      tag: 'MATH',
+      priority: 2,
+      text: `For ${s.name}, Row + Column = ${sum} (using A=1, B=2...).`,
+      check: (r, c, idx) => (idx === i ? r + 1 + (c + 1) === sum : true),
+      pairCheck: null,
+    });
+
+    // Prime row/col (Year 7-9 Number Properties)
+    if (isPrime(r1)) {
+      candidateClues.push({
+        id: `math-prime-r-${i}`,
+        tag: 'MATH',
+        priority: 2,
+        text: `${s.name} is in a prime-numbered row (${n <= 4 ? '2 or 3' : '2, 3, or 5'}).`,
+        check: (r, _c, idx) => (idx === i ? isPrime(r + 1) : true),
+        pairCheck: null,
+      });
+    }
+    if (isPrime(c1)) {
+      candidateClues.push({
+        id: `math-prime-c-${i}`,
+        tag: 'MATH',
+        priority: 2,
+        text: `${s.name} is in a prime-numbered column (A=1, B=2...).`,
+        check: (_r, c, idx) => (idx === i ? isPrime(c + 1) : true),
+        pairCheck: null,
+      });
+    }
+
+    // Year 7: Factor clue
+    if (yearLevel === 7 && 12 % c1 === 0) {
+      candidateClues.push({
+        id: `math-fac-c-${i}`,
+        tag: 'MATH',
+        priority: 2,
+        text: `${s.name}'s column number (A=1..D=4) is a factor of 12.`,
+        check: (_r, c, idx) => (idx === i ? 12 % (c + 1) === 0 : true),
+        pairCheck: null,
+      });
+    }
+
+    // Year 8 & Year 9: Linear equation clues for exact Row r or Col c!
+    if (yearLevel >= 8) {
+      const m = pick(rng, [2, 3, 4]);
+      const k = randInt(rng, 1, 7);
+      const rhsRow = m * r1 - k;
+      candidateClues.push({
+        id: `math-eq-r-${i}`,
+        tag: 'MATH',
+        priority: 1,
+        text: `Solve ${m}r − ${k} = ${rhsRow} to find ${s.name}'s row number r.`,
+        check: (r, _c, idx) => (idx === i ? r + 1 === r1 : true),
+        pairCheck: null,
+      });
+
+      const mc = pick(rng, [2, 3]);
+      const kc = randInt(rng, 2, 6);
+      const rhsCol = mc * c1 + kc;
+      candidateClues.push({
+        id: `math-eq-c-${i}`,
+        tag: 'MATH',
+        priority: 1,
+        text: `Solve ${mc}c + ${kc} = ${rhsCol} to find ${s.name}'s column c (A=1, B=2...).`,
+        check: (_r, c, idx) => (idx === i ? c + 1 === c1 : true),
+        pairCheck: null,
+      });
+    }
+
+    // Year 9: Perfect square coordinate clue
+    if (yearLevel === 9 && (c1 === 1 || c1 === 4)) {
+      candidateClues.push({
+        id: `math-sq-c-${i}`,
+        tag: 'MATH',
+        priority: 2,
+        text: `${s.name}'s column number (A=1..F=6) is a perfect square (1 or 4).`,
+        check: (_r, c, idx) => (idx === i ? c + 1 === 1 || c + 1 === 4 : true),
+        pairCheck: null,
+      });
+    }
+
+    // Direct fallback clues (lowest priority so math/spatial clues always win first!)
     candidateClues.push({
       id: `row-exact-${i}`,
-      priority: 3,
+      tag: 'SPATIAL',
+      priority: 4,
       text: `${s.name} is standing in Row ${r1}.`,
       check: (r, _c, idx) => (idx === i ? r === trueRows[i] : true),
       pairCheck: null,
     });
-
     candidateClues.push({
       id: `col-exact-${i}`,
-      priority: 3,
+      tag: 'SPATIAL',
+      priority: 4,
       text: `${s.name} is standing in Column ${colLetter(trueCols[i])} (Col ${c1}).`,
       check: (_r, c, idx) => (idx === i ? c === trueCols[i] : true),
       pairCheck: null,
     });
-
-    candidateClues.push({
-      id: `parity-row-${i}`,
-      priority: 2,
-      text: `${s.name} is in an ${r1 % 2 === 0 ? 'even' : 'odd'}-numbered row.`,
-      check: (r, _c, idx) => (idx === i ? (r + 1) % 2 === r1 % 2 : true),
-      pairCheck: null,
-    });
-
-    candidateClues.push({
-      id: `parity-col-${i}`,
-      priority: 2,
-      text: `${s.name} is in an ${c1 % 2 === 0 ? 'even' : 'odd'}-numbered column (A=1, B=2...).`,
-      check: (_r, c, idx) => (idx === i ? (c + 1) % 2 === c1 % 2 : true),
-      pairCheck: null,
-    });
-
-    if (r1 + c1 > 2) {
-      const rcSum = r1 + c1;
-      candidateClues.push({
-        id: `rc-sum-${i}`,
-        priority: 2,
-        text: `For ${s.name}, Row number + Column number = ${rcSum} (using A=1, B=2...).`,
-        check: (r, c, idx) => (idx === i ? r + 1 + (c + 1) === rcSum : true),
-        pairCheck: null,
-      });
-    }
   }
 
-  // Type C: Pairwise spatial & mathematical relations between suspects!
+  // Pairwise mathematical & directional relations between guests
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const si = suspects[i];
       const sj = suspects[j];
-      const rowDiff = trueRows[i] - trueRows[j];
-      const colDiff = trueCols[i] - trueCols[j];
+      const ri = trueRows[i] + 1;
+      const rj = trueRows[j] + 1;
+      const ci = trueCols[i] + 1;
+      const cj = trueCols[j] + 1;
 
-      if (Math.abs(colDiff) === 1) {
-        const dir = colDiff > 0 ? 'immediately East (1 col right)' : 'immediately West (1 col left)';
+      if (ri === 2 * rj) {
+        candidateClues.push({
+          id: `math-dbl-r-${i}-${j}`,
+          tag: 'MATH',
+          priority: 1,
+          text: `${si.name}'s row number is double ${sj.name}'s row number.`,
+          check: null,
+          pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].r + 1 === 2 * (pos[j].r + 1)),
+        });
+      }
+
+      const rSum = ri + rj;
+      candidateClues.push({
+        id: `math-rsum-${i}-${j}`,
+        tag: 'MATH',
+        priority: 2,
+        text: `${si.name}'s row + ${sj.name}'s row = ${rSum}.`,
+        check: null,
+        pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].r + 1 + (pos[j].r + 1) === rSum),
+      });
+
+      if (Math.abs(ci - cj) === 1) {
+        const dir = ci > cj ? '1 column East (right)' : '1 column West (left)';
         candidateClues.push({
           id: `col-adj-${i}-${j}`,
-          priority: 1,
+          tag: 'SPATIAL',
+          priority: 2,
           text: `${si.name} is ${dir} of ${sj.name}.`,
           check: null,
-          pairCheck: (pos) => {
-            if (!pos[i] || !pos[j]) return true;
-            return pos[i].c - pos[j].c === colDiff;
-          },
+          pairCheck: (pos) => (!pos[i] || !pos[j] ? true : pos[i].c - pos[j].c === ci - cj),
         });
-      }
-
-      if (Math.abs(rowDiff) === 1) {
-        const dir = rowDiff > 0 ? '1 row South (below)' : '1 row North (above)';
+      } else {
+        const dir = ci > cj ? 'East (to the right)' : 'West (to the left)';
         candidateClues.push({
-          id: `row-adj-${i}-${j}`,
-          priority: 1,
-          text: `${si.name} is ${dir} of ${sj.name}.`,
+          id: `col-ord-${i}-${j}`,
+          tag: 'SPATIAL',
+          priority: 3,
+          text: `${si.name} is somewhere ${dir} of ${sj.name}.`,
           check: null,
-          pairCheck: (pos) => {
-            if (!pos[i] || !pos[j]) return true;
-            return pos[i].r - pos[j].r === rowDiff;
-          },
+          pairCheck: (pos) => (!pos[i] || !pos[j] ? true : ci > cj ? pos[i].c > pos[j].c : pos[i].c < pos[j].c),
         });
       }
-
-      const rowSum = trueRows[i] + 1 + (trueRows[j] + 1);
-      candidateClues.push({
-        id: `row-sum-${i}-${j}`,
-        priority: 2,
-        text: `${si.name}'s row number + ${sj.name}'s row number = ${rowSum}.`,
-        check: null,
-        pairCheck: (pos) => {
-          if (!pos[i] || !pos[j]) return true;
-          return pos[i].r + 1 + (pos[j].r + 1) === rowSum;
-        },
-      });
-
-      const colDir = colDiff > 0 ? 'East (to the right)' : 'West (to the left)';
-      candidateClues.push({
-        id: `col-ord-${i}-${j}`,
-        priority: 2,
-        text: `${si.name} is somewhere ${colDir} of ${sj.name}.`,
-        check: null,
-        pairCheck: (pos) => {
-          if (!pos[i] || !pos[j]) return true;
-          return colDiff > 0 ? pos[i].c > pos[j].c : pos[i].c < pos[j].c;
-        },
-      });
     }
   }
 
-  // Fast CSP solver counting solutions (up to 2) for a given list of active clues
+  // Fast MRV Backtracking CSP Uniqueness Solver (respects blocking furniture cells!)
   function countMurdokuSolutions(activeClues) {
-    // Pre-compute allowed (r, c) domains per suspect using unary clues
     const domains = Array.from({ length: n }, (_, i) => {
       const cells = [];
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
+          if (blockedSet.has(`${r},${c}`)) continue;
           let ok = true;
           for (const cl of activeClues) {
             if (cl.check && !cl.check(r, c, i)) {
@@ -1535,7 +1676,6 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
       return cells;
     });
 
-    // Order suspects by smallest domain first (MRV heuristic -> instant!)
     const order = Array.from({ length: n }, (_, i) => i).sort(
       (a, b) => domains[a].length - domains[b].length
     );
@@ -1578,36 +1718,99 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     return count;
   }
 
-  // Greedily select interesting clues (prefer rooms + math/spatial relations over bare exact row/col!)
+  // Select balanced clues: Room clues + Rich Math clues + Object/Spatial clues -> guaranteed unique!
   const chosenClues = [];
-  // Always start with the non-culprit room clues so the architectural map really shines!
-  const roomClues = candidateClues.filter((c) => c.id.startsWith('room-'));
+  const roomClues = candidateClues.filter((c) => c.tag === 'ROOM');
   chosenClues.push(...roomClues);
 
-  // Shuffle remaining clues: Year 7 gets slightly more direct hints; Year 8/9 prefer math & spatial relations!
-  const nonRoom = candidateClues.filter((c) => !c.id.startsWith('room-'));
-  const relClues = shuffleWith(rng, nonRoom.filter((c) => c.priority <= 2));
-  const exactClues = shuffleWith(rng, nonRoom.filter((c) => c.priority === 3));
-  const poolOrder = yearLevel === 7 ? [...exactClues.slice(0, 2), ...relClues, ...exactClues.slice(2)] : [...relClues, ...exactClues];
+  const mathP1 = shuffleWith(rng, candidateClues.filter((c) => c.tag === 'MATH' && c.priority === 1));
+  const spatialP1 = shuffleWith(rng, candidateClues.filter((c) => c.tag === 'SPATIAL' && c.priority === 1));
+  const mixedP2 = shuffleWith(rng, candidateClues.filter((c) => c.tag !== 'ROOM' && c.priority === 2));
+  const mixedP3 = shuffleWith(rng, candidateClues.filter((c) => c.priority >= 3));
 
-  for (const cl of poolOrder) {
+  // Interleave Math & Spatial P1 clues so every case has strong math + cozy manor object clues!
+  const interleaved = [];
+  const maxLen = Math.max(mathP1.length, spatialP1.length);
+  for (let k = 0; k < maxLen; k++) {
+    if (mathP1[k]) interleaved.push(mathP1[k]);
+    if (spatialP1[k]) interleaved.push(spatialP1[k]);
+  }
+  const orderedPool = [...interleaved, ...mixedP2, ...mixedP3];
+
+  for (const cl of orderedPool) {
     if (countMurdokuSolutions(chosenClues) === 1) break;
+    // Never give a second linear equation for the same person (keeps Culprit deduction suspenseful!)
+    if (cl.id.startsWith('math-eq-')) {
+      const personIdx = cl.id.split('-').pop();
+      if (chosenClues.some((x) => x.id.startsWith('math-eq-') && x.id.split('-').pop() === personIdx)) {
+        continue;
+      }
+    }
     chosenClues.push(cl);
   }
 
-  // Prune redundant clues (except room clues) so the clue list stays crisp and rewarding!
+  // Ensure at least 2 MATH clues are included, preferring distinct suspects
+  let mathCount = chosenClues.filter((c) => c.tag === 'MATH').length;
+  for (const mc of mathP1) {
+    if (mathCount >= 2) break;
+    const pIdx = mc.id.split('-').pop();
+    if (mc.id.startsWith('math-eq-') && chosenClues.some((x) => x.id.startsWith('math-eq-') && x.id.split('-').pop() === pIdx)) {
+      continue;
+    }
+    if (!chosenClues.some((x) => x.id === mc.id)) {
+      chosenClues.push(mc);
+      mathCount++;
+    }
+  }
+
+  // Prune strictly redundant non-essential clues while keeping >= 2 math clues
   for (let i = chosenClues.length - 1; i >= roomClues.length; i--) {
+    const item = chosenClues[i];
+    if (item.tag === 'MATH' && chosenClues.filter((c) => c.tag === 'MATH').length <= 2) continue;
     const without = chosenClues.filter((_, idx) => idx !== i);
     if (countMurdokuSolutions(without) === 1) {
       chosenClues.splice(i, 1);
     }
   }
 
-  // Add the overarching mystery rule at the top (human-readable!)
-  const clueTexts = [
-    `Exactly 1 guest stands in each row and 1 in each column.`,
-    `The Culprit is the ONLY guest inside the ${rooms[0].name} (with the ${baseCase.artifact}).`,
-    ...chosenClues.map((c) => c.text),
+  // Algebraic Vault Code Finale using Culprit's true 1-indexed (col c, row r)!
+  const cVal = culpritC + 1;
+  const rVal = culpritR + 1;
+  let vaultFormula = '';
+  let vaultAnswer = 0;
+  if (yearLevel === 7) {
+    const variants = [
+      { f: '2c + r', v: 2 * cVal + rVal },
+      { f: 'c + 2r', v: cVal + 2 * rVal },
+      { f: '3c + r', v: 3 * cVal + rVal },
+    ];
+    const chosenV = pick(rng, variants);
+    vaultFormula = chosenV.f;
+    vaultAnswer = chosenV.v;
+  } else if (yearLevel === 8) {
+    const variants = [
+      { f: '3c + 2r − 1', v: 3 * cVal + 2 * rVal - 1 },
+      { f: '4c − r + 5', v: 4 * cVal - rVal + 5 },
+      { f: '2(c + r) + 3', v: 2 * (cVal + rVal) + 3 },
+    ];
+    const chosenV = pick(rng, variants);
+    vaultFormula = chosenV.f;
+    vaultAnswer = chosenV.v;
+  } else {
+    const variants = [
+      { f: 'c² + 2r', v: cVal * cVal + 2 * rVal },
+      { f: 'r² + 3c', v: rVal * rVal + 3 * cVal },
+      { f: '2c² − r + 4', v: 2 * cVal * cVal - rVal + 4 },
+    ];
+    const chosenV = pick(rng, variants);
+    vaultFormula = chosenV.f;
+    vaultAnswer = chosenV.v;
+  }
+
+  const clueItems = [
+    { tag: 'RULE', text: `Place 1 guest per row and 1 per column. Furniture tiles cannot hold guests (rugs can!).` },
+    { tag: 'RULE', text: `The Culprit is the ONLY guest inside the ${rooms[0].name} (with the ${baseCase.artifact}).` },
+    ...chosenClues.map((c) => ({ tag: c.tag, text: c.text })),
   ];
 
   return {
@@ -1622,8 +1825,12 @@ export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverri
     suspects,
     rooms,
     roomGrid,
-    landmarks,
-    clues: clueTexts,
+    objects,
+    landmarks: objects.filter((o) => o.isArtifact || ['bookshelf', 'fountain', 'telescope', 'fireplace', 'globe', 'clock'].includes(o.icon)),
+    clues: clueItems.map((c) => c.text),
+    clueItems,
+    vaultFormula,
+    vaultAnswer,
     solution: suspects.map((s, idx) => ({
       suspectId: s.id,
       row: trueRows[idx],

@@ -91,12 +91,14 @@ export const api = {
     yearLevel: YearLevel;
     placements: Array<{ suspectId: string; row: number; col: number }>;
     accusedCulpritId: string;
+    vaultCode: string;
   }) =>
     req<{
       solved: boolean;
       correctPlacements: number;
       totalSuspects: number;
       culpritRight: boolean;
+      vaultRight: boolean;
       wrongSuspectIds: string[];
       culpritName?: string;
     }>('/api/puzzle/murdoku/verify', {

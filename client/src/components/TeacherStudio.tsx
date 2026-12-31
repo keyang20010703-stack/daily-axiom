@@ -596,15 +596,18 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                         <div style={{ fontWeight: 800, color: '#C47A1C', marginBottom: 4 }}>
                           {String(p.caseTitle)} ({String(p.size)}×{String(p.size)})
                         </div>
-                        <div style={{ fontSize: 12, marginBottom: 8 }}>
+                        <div style={{ fontSize: 12, marginBottom: 6 }}>
                           Artifact Room: <strong>{String(p.artifactRoomName)}</strong> ({String(p.artifactName)})
                         </div>
-                        <div style={{ fontSize: 12, color: '#1E7F5C', fontWeight: 700, marginBottom: 8 }}>
+                        <div style={{ fontSize: 12, color: '#1E7F5C', fontWeight: 700, marginBottom: 4 }}>
                           Culprit:{' '}
                           {((p.suspects as Array<{ id: string; name: string }>) || []).find((s) => s.id === p.culpritId)?.name}
                         </div>
+                        <div className="font-mono" style={{ fontSize: 12, color: '#6D4C9E', fontWeight: 700, marginBottom: 6 }}>
+                          Vault Code: {String(p.vaultFormula)} = {String(p.vaultAnswer)}
+                        </div>
                         <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-                          {((p.clues as string[]) || []).length} verified unique-solution clues generated.
+                          {((p.objects as unknown[]) || []).length} manor objects • {((p.clues as string[]) || []).length} math & logic clues.
                         </div>
                       </div>
                     )}

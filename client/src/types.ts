@@ -171,7 +171,20 @@ export interface MurdokuRoom {
   id: string;
   name: string;
   bg: string;
+  floor?: string;
   landmark: string;
+  icon?: string;
+}
+
+export interface MurdokuObject {
+  id: string;
+  roomId: number;
+  icon: string;
+  name: string;
+  row: number;
+  col: number;
+  blocking: boolean;
+  isArtifact: boolean;
 }
 
 export interface MurdokuLandmark {
@@ -180,6 +193,11 @@ export interface MurdokuLandmark {
   isArtifact: boolean;
   row: number;
   col: number;
+}
+
+export interface MurdokuClueItem {
+  tag: 'RULE' | 'ROOM' | 'SPATIAL' | 'MATH';
+  text: string;
 }
 
 export interface MurdokuPuzzle {
@@ -194,8 +212,12 @@ export interface MurdokuPuzzle {
   suspects: MurdokuSuspect[];
   rooms: MurdokuRoom[];
   roomGrid: number[][];
+  objects?: MurdokuObject[];
   landmarks: MurdokuLandmark[];
   clues: string[];
+  clueItems?: MurdokuClueItem[];
+  vaultFormula?: string;
+  vaultAnswer?: number;
   solution?: Array<{ suspectId: string; row: number; col: number }>;
   culpritId?: string;
   isCustom?: boolean;

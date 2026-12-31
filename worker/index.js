@@ -74,7 +74,7 @@ function stripSecretsForStudent(puzzle) {
     return safe;
   }
   if (puzzle.type === 'murdoku') {
-    const { solution, culpritId, ...safe } = puzzle;
+    const { solution, culpritId, vaultAnswer, ...safe } = puzzle;
     return safe;
   }
   if (puzzle.type === 'calcudoku') {
@@ -495,12 +495,17 @@ export default {
             }
           }
           const culpritRight = body.accusedCulpritId === full.culpritId;
-          const solved = correctPlacements === full.solution.length && culpritRight;
+          const vaultRight =
+            body.vaultCode !== undefined &&
+            String(body.vaultCode).trim() !== '' &&
+            Number(String(body.vaultCode).trim()) === Number(full.vaultAnswer);
+          const solved = correctPlacements === full.solution.length && culpritRight && vaultRight;
           return json({
             solved,
             correctPlacements,
             totalSuspects: full.solution.length,
             culpritRight,
+            vaultRight,
             wrongSuspectIds,
             culpritName: solved ? full.suspects.find((s) => s.id === full.culpritId)?.name : undefined,
           });

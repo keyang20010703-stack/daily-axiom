@@ -12,6 +12,7 @@ import {
   getTodayDateString,
 } from '../shared/puzzleEngine.js';
 import { GENERATED_BANK } from '../shared/generatedBank.js';
+import { containsProfanity, isValidRealName } from '../shared/profanity.js';
 import worker from '../worker/index.js';
 
 // 1. Audit pre-generated ICE-EM Year 7–9 Bank: ZERO duplicate hashes & 100% unique solvability!
@@ -123,7 +124,84 @@ const rAdmin = await worker.fetch(
 assert.equal(rAdmin.status, 200);
 const adminJson = await rAdmin.json();
 assert(adminJson.bankStatus && adminJson.bankStatus.threshold === 5);
-console.log('Worker lifecycle audit passed (3-day window, manual lock, zero-repeat 409, bankStatus).');
+
+// 3b. Test Your Name format validation, multilingual profanity filter, privacy isolation & student deletion!
+assert.equal(isValidRealName('HP7RF'), true);
+assert.equal(isValidRealName('hp7rf'), false);
+assert.equal(isValidRealName('H7RF'), false);
+assert.equal(isValidRealName('HP77RF'), false);
+assert.equal(isValidRealName('HP7R'), false);
+assert.equal(isValidRealName('12345'), false);
+
+for (const bad of ['大jj', '小jj', '大JB', '傻逼', 'cnm', 'f.u.c.k', 'sh1t', 'puta', 'ちんこ', '씨발', 'blyat', 'bigjj', '69', 'NMSL']) {
+  assert.equal(containsProfanity(bad), true, `Expected profanity block for: ${bad}`);
+}
+for (const ok of ['CleverEuler42', 'HarryP', 'Grant', 'Anton', 'Jacob', 'StarryFox99', 'MathsKing']) {
+  assert.equal(containsProfanity(ok), false, `False positive profanity on: ${ok}`);
+}
+
+// Bad Your Name format must return 400
+const rBadFmt = await worker.fetch(
+  new Request('http://test/api/students/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ realName: 'hp7rf', name: 'Wizard77', yearLevel: 7 }),
+  }),
+  { DB }
+);
+assert.equal(rBadFmt.status, 400);
+
+// Profane mixed-language nickname must return 400
+const rBadNick = await worker.fetch(
+  new Request('http://test/api/students/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ realName: 'HP7RF', name: '大jj', yearLevel: 7 }),
+  }),
+  { DB }
+);
+assert.equal(rBadNick.status, 400);
+
+// Valid sign-in succeeds, hides realName from student & leaderboard, exposes realName ONLY in Teacher Studio!
+const rGoodSign = await worker.fetch(
+  new Request('http://test/api/students/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ realName: 'HP7RF', name: 'Wizard77', yearLevel: 7 }),
+  }),
+  { DB }
+);
+assert.equal(rGoodSign.status, 200);
+const goodSignJson = await rGoodSign.json();
+assert.equal(goodSignJson.student.name, 'Wizard77');
+assert.equal(goodSignJson.student.realName, undefined, 'realName MUST NOT leak on student signin');
+
+const rLb = await worker.fetch(new Request(`http://test/api/leaderboard?year=7&scope=overall&date=${today}`), { DB });
+const lbJson = await rLb.json();
+assert.equal(lbJson.entries.every((e) => !('realName' in e)), true, 'realName MUST NOT leak on leaderboard');
+
+const rAdminStu = await worker.fetch(
+  new Request(`http://test/api/admin/overview?date=${today}`, { headers: { 'x-teacher-pin': '2026' } }),
+  { DB }
+);
+const adminStuJson = await rAdminStu.json();
+const foundHP = adminStuJson.students.find((s) => s.id === goodSignJson.student.id);
+assert.equal(foundHP.realName, 'HP7RF');
+assert.equal(foundHP.name, 'Wizard77');
+
+// Delete student save permanently
+const rDel = await worker.fetch(
+  new Request(`http://test/api/admin/students/${goodSignJson.student.id}`, {
+    method: 'DELETE',
+    headers: { 'x-teacher-pin': '2026' },
+  }),
+  { DB }
+);
+assert.equal(rDel.status, 200);
+const rCheckGone = await worker.fetch(new Request(`http://test/api/students/${goodSignJson.student.id}`), { DB });
+assert.equal(rCheckGone.status, 404);
+
+console.log('Worker lifecycle + privacy + multilingual moderation audit passed!');
 
 // 4. Keep 365-day procedural Murdoku & Calcudoku sanity check green!
 for (const year of [7, 8, 9]) {

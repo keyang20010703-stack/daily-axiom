@@ -23,7 +23,7 @@ import {
   pickNextUnusedBankEntry,
   computeBankStatus,
 } from '../shared/bankHelper.js';
-import { containsProfanity, sanitizeName, randomSafeName } from '../shared/profanity.js';
+import { containsProfanity, isValidRealName, sanitizeName, randomSafeName } from '../shared/profanity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -191,26 +191,40 @@ app.get('/api/bootstrap', (req, res) => {
   });
 });
 
+function publicStudent(s) {
+  const { realName: _hidden, ...pub } = s;
+  return pub;
+}
+
 app.post('/api/students/signin', (req, res) => {
   const db = loadDb();
-  let { name, yearLevel, forceRandom } = req.body || {};
+  let { name, realName, yearLevel, forceRandom } = req.body || {};
   const yr = [7, 8, 9].includes(Number(yearLevel)) ? Number(yearLevel) : 7;
+  const cleanRealName = String(realName ?? '').trim();
+  if (!isValidRealName(cleanRealName)) {
+    return res.status(400).json({
+      error: 'Invalid "Your Name" format. Use 2 CAPITAL letters + 1 digit + 2 CAPITAL letters (e.g., HP7RF for Harry Potter in 7RF).',
+    });
+  }
 
   if (!db.settings.allowCustomNames || forceRandom) {
     name = randomSafeName();
   } else {
     name = sanitizeName(name);
-    if (name.length < 2) return res.status(400).json({ error: 'Display name must be at least 2 characters.' });
+    if (name.length < 2) return res.status(400).json({ error: 'Nickname must be at least 2 characters.' });
     if (db.settings.profanityFilter && containsProfanity(name)) {
-      return res.status(400).json({ error: 'Please choose a school-appropriate display name or use Random Name.' });
+      return res.status(400).json({ error: 'Inappropriate nickname detected. Please choose an appropriate school-safe nickname.' });
     }
   }
 
-  let student = db.students.find((s) => s.name.toLowerCase() === name.toLowerCase() && Number(s.yearLevel) === yr);
+  let student = db.students.find((s) => (s.realName || '') === cleanRealName && Number(s.yearLevel) === yr);
   if (!student) {
+    const clash = db.students.find((s) => s.name.toLowerCase() === name.toLowerCase() && Number(s.yearLevel) === yr);
+    if (clash) return res.status(409).json({ error: `The nickname "${name}" is already taken in Year ${yr}. Please pick another.` });
     student = {
       id: `stu-${crypto.randomUUID().slice(0, 8)}`,
       name,
+      realName: cleanRealName,
       yearLevel: yr,
       className: '',
       totalScore: 0,
@@ -221,15 +235,21 @@ app.post('/api/students/signin', (req, res) => {
     };
     db.students.push(student);
     saveDb(db);
+  } else if (student.name.toLowerCase() !== name.toLowerCase()) {
+    const clash = db.students.find((s) => s.name.toLowerCase() === name.toLowerCase() && Number(s.yearLevel) === yr && s.id !== student.id);
+    if (clash) return res.status(409).json({ error: `The nickname "${name}" is already taken in Year ${yr}. Please pick another.` });
+    student.name = name;
+    db.submissions.filter((sub) => sub.studentId === student.id).forEach((sub) => (sub.studentName = name));
+    saveDb(db);
   }
-  res.json({ student });
+  res.json({ student: publicStudent(student) });
 });
 
 app.get('/api/students/:id', (req, res) => {
   const db = loadDb();
   const student = db.students.find((s) => s.id === req.params.id);
   if (!student) return res.status(404).json({ error: 'Student not found.' });
-  res.json({ student });
+  res.json({ student: publicStudent(student) });
 });
 
 app.get('/api/daily', (req, res) => {
@@ -554,6 +574,7 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
     };
   }
   const { usedHashes, usedItemIds } = getUsedSets(db);
+  const realMap = new Map(db.students.map((s) => [s.id, s.realName || '']));
   res.json({
     date: dateStr,
     todayDate: today,
@@ -564,7 +585,10 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
     curiosity: getOrAssignDailyCuriosity(db, dateStr),
     bankStatus: computeBankStatus(usedHashes, usedItemIds),
     students: db.students,
-    recentSubmissions: [...db.submissions].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 60),
+    recentSubmissions: [...db.submissions]
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+      .slice(0, 60)
+      .map((sub) => ({ ...sub, studentRealName: realMap.get(sub.studentId) || '' })),
   });
 });
 

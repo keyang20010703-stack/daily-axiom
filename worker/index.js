@@ -20,7 +20,13 @@ import {
   pickNextUnusedBankEntry,
   computeBankStatus,
 } from '../shared/bankHelper.js';
-import { containsProfanity, sanitizeName, randomSafeName } from '../shared/profanity.js';
+import {
+  containsProfanity,
+  moderateNicknameWithAI,
+  isValidRealName,
+  sanitizeName,
+  randomSafeName,
+} from '../shared/profanity.js';
 
 const DEFAULT_SETTINGS = {
   platformName: 'Maths Daily',
@@ -45,8 +51,8 @@ function json(data, status = 200) {
   });
 }
 
-function rowToStudent(r) {
-  return {
+function rowToStudent(r, includePrivateRealName = false) {
+  const base = {
     id: r.id,
     name: r.name,
     yearLevel: Number(r.year_level),
@@ -57,6 +63,10 @@ function rowToStudent(r) {
     lastPlayedDate: r.last_played_date || '',
     createdAt: r.created_at,
   };
+  if (includePrivateRealName) {
+    return { ...base, realName: r.real_name || '' };
+  }
+  return base;
 }
 
 function rowToSubmission(r) {
@@ -145,6 +155,18 @@ async function ensureSeeded(db) {
     )`),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_used_hashes_type_year ON used_puzzle_hashes (puzzle_type, year_level)'),
   ]);
+
+  // Add private real_name column on existing D1 students table if missing
+  try {
+    await db.prepare("ALTER TABLE students ADD COLUMN real_name TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_students_real_year ON students (real_name, year_level)').run();
+  } catch {
+    // Ignore
+  }
 
   const existing = await db.prepare('SELECT value FROM kv_state WHERE key = ?').bind('settings').first();
   if (!existing) {
@@ -393,35 +415,88 @@ export default {
           });
         }
 
-        // POST /api/students/signin (Name + Year Level only; preserves progress seamlessly!)
+        // POST /api/students/signin (Year Level + strict private Your Name [e.g. HP7RF] + moderated public Nickname)
         if (method === 'POST' && pathname === '/api/students/signin') {
           const settings = await getSettings(db);
           const body = await request.json().catch(() => ({}));
-          let { name, yearLevel, forceRandom } = body;
+          let { name, realName, yearLevel, forceRandom } = body;
           const yr = [7, 8, 9].includes(Number(yearLevel)) ? Number(yearLevel) : 7;
 
-          if (!settings.allowCustomNames || forceRandom) {
+          const cleanRealName = String(realName ?? '').trim();
+          if (!isValidRealName(cleanRealName)) {
+            return json(
+              {
+                error:
+                  'Invalid "Your Name" format. Use 2 CAPITAL letters + 1 digit + 2 CAPITAL letters (e.g., HP7RF for Harry Potter in 7RF).',
+              },
+              400
+            );
+          }
+
+          const usedRandom = !settings.allowCustomNames || Boolean(forceRandom);
+          if (usedRandom) {
             name = randomSafeName();
           } else {
             name = sanitizeName(name);
             if (name.length < 2) {
-              return json({ error: 'Display name must be at least 2 characters.' }, 400);
+              return json({ error: 'Nickname must be at least 2 characters.' }, 400);
             }
-            if (settings.profanityFilter && containsProfanity(name)) {
-              return json(
-                { error: 'Please choose a school-appropriate display name or use Random Name.' },
-                400
-              );
+            if (settings.profanityFilter) {
+              if (containsProfanity(name)) {
+                return json(
+                  { error: 'Inappropriate nickname detected. Please choose an appropriate school-safe nickname.' },
+                  400
+                );
+              }
+              const aiCheck = await moderateNicknameWithAI(env.AI, name);
+              if (!aiCheck.safe) {
+                return json(
+                  { error: 'Inappropriate nickname detected. Please choose an appropriate school-safe nickname.' },
+                  400
+                );
+              }
             }
           }
 
+          // Match returning student strictly by private Your Name (Initials+Class) + Year Level!
           const existing = await db
-            .prepare('SELECT * FROM students WHERE lower(name) = lower(?) AND year_level = ?')
-            .bind(name, yr)
+            .prepare('SELECT * FROM students WHERE real_name = ? AND year_level = ?')
+            .bind(cleanRealName, yr)
             .first();
 
           if (existing) {
-            return json({ student: rowToStudent(existing) });
+            // Check if student wants to change their nickname — ensure no collision with another student in same year
+            if (existing.name.toLowerCase() !== name.toLowerCase()) {
+              const clash = await db
+                .prepare('SELECT id FROM students WHERE lower(name) = lower(?) AND year_level = ? AND id != ?')
+                .bind(name, yr, existing.id)
+                .first();
+              if (clash) {
+                return json(
+                  { error: `The nickname "${name}" is already taken in Year ${yr}. Please choose another.` },
+                  409
+                );
+              }
+              await db.batch([
+                db.prepare('UPDATE students SET name = ? WHERE id = ?').bind(name, existing.id),
+                db.prepare('UPDATE submissions SET student_name = ? WHERE student_id = ?').bind(name, existing.id),
+              ]);
+              existing.name = name;
+            }
+            // NEVER expose realName to student client!
+            return json({ student: rowToStudent(existing, false) });
+          }
+
+          // Prevent duplicate active nicknames within the same Year level
+          const nickClash = await db
+            .prepare('SELECT id FROM students WHERE lower(name) = lower(?) AND year_level = ?')
+            .bind(name, yr)
+            .first();
+          if (nickClash) {
+            return json(
+              { error: `The nickname "${name}" is already taken in Year ${yr}. Please pick another.` },
+              409
+            );
           }
 
           const id = `stu-${crypto.randomUUID().slice(0, 8)}`;
@@ -429,14 +504,15 @@ export default {
           await db
             .prepare(
               `INSERT INTO students
-               (id, name, year_level, class_name, total_score, solved_count, streak, last_played_date, created_at)
-               VALUES (?, ?, ?, '', 0, 0, 0, '', ?)`
+               (id, name, real_name, year_level, class_name, total_score, solved_count, streak, last_played_date, created_at)
+               VALUES (?, ?, ?, ?, '', 0, 0, 0, '', ?)`
             )
-            .bind(id, name, yr, now)
+            .bind(id, name, cleanRealName, yr, now)
             .run();
 
           const created = await db.prepare('SELECT * FROM students WHERE id = ?').bind(id).first();
-          return json({ student: rowToStudent(created) });
+          // NEVER expose realName to student client!
+          return json({ student: rowToStudent(created, false) });
         }
 
         // GET /api/students/:id
@@ -944,6 +1020,12 @@ export default {
               getOrAssignDailyCuriosity(db, dateStr),
             ]);
             const bankStatus = computeBankStatus(usedHashes, usedItemIds);
+            const studentsWithRealNames = stuRows.map((r) => rowToStudent(r, true));
+            const realNameMap = new Map(studentsWithRealNames.map((s) => [s.id, s.realName || '']));
+            const recentSubsWithRealName = subRows.map((r) => ({
+              ...rowToSubmission(r),
+              studentRealName: realNameMap.get(r.student_id) || '',
+            }));
             return json({
               date: dateStr,
               todayDate: today,
@@ -953,8 +1035,8 @@ export default {
               previews,
               curiosity,
               bankStatus,
-              students: stuRows.map(rowToStudent),
-              recentSubmissions: subRows.map(rowToSubmission),
+              students: studentsWithRealNames,
+              recentSubmissions: recentSubsWithRealName,
             });
           }
 
@@ -1158,7 +1240,7 @@ export default {
                 db.prepare('UPDATE submissions SET student_name = ? WHERE student_id = ?').bind(name, id),
               ]);
               const updated = await db.prepare('SELECT * FROM students WHERE id = ?').bind(id).first();
-              return json({ student: rowToStudent(updated) });
+              return json({ student: rowToStudent(updated, true) });
             }
           }
 

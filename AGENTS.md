@@ -25,7 +25,7 @@
 5. **ICE-EM Year 7–9 Curriculum Alignment (Challenging, Never Off-Syllabus)**:
    - Every puzzle is strictly aligned to **ICE-EM Mathematics 4th Edition (Year 7, Year 8, Year 9)** — calibrated **above standard textbook routine exercises** (like ICE-EM Challenge Exercises) while **never exceeding the year level's syllabus**.
    - Separate puzzles and separate leaderboards per Year level (Year 7, Year 8, Year 9).
-   - No Class Group / Class Section selector on Sign-In or Leaderboards — students sign in with **Year Level + Nickname** only.
+   - **Student Identity & Privacy**: Students sign in with Year Level + **`Your Name`** (strictly `^[A-Z]{2}[0-9][A-Z]{2}$` = 2 uppercase letters + 1 digit + 2 uppercase letters, e.g., `HP7RF` for Harry Potter in 7RF) + **`Nickname`** (`Appropriate name only`, protected by high-strength multilingual deterministic + Cloudflare Workers AI moderation). `Your Name` (`realName`) is strictly private — **NEVER returned on public/student/leaderboard endpoints**, visible **ONLY** inside Teacher Studio where teachers can inspect every Year 7/8/9 student's `Your Name` ↔ `Nickname` mapping and delete any student's saved account at any time.
 
 6. **Game-Specific Rules**:
    - **Numble** (internal key `equationle`): Wordle-style daily maths equation deduction. Includes an optional interactive visual tutorial modal (never forced on entry), clear color-coded feedback (Green = Right spot, Amber = Wrong place, Slate = Not in equation) AND enlarged high-contrast status symbols (`✓`, `↔`, `×`) on tiles.

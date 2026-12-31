@@ -50,8 +50,9 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
   const [customCaseTitle, setCustomCaseTitle] = useState('');
   const [customCaseStory, setCustomCaseStory] = useState('');
 
-  // Student roster filter & rename
+  // Student roster filter, search & rename
   const [yearFilter, setYearFilter] = useState<'ALL' | YearLevel>('ALL');
+  const [studentSearch, setStudentSearch] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
 
@@ -174,9 +175,16 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
 
   const exportCsv = () => {
     if (!data) return;
-    const header = 'Name,Year,TotalScore,PuzzlesSolved,DailyStreak';
+    const header = 'YourName,Nickname,Year,TotalScore,PuzzlesSolved,DailyStreak';
     const rows = data.students.map((s) =>
-      [`"${s.name.replace(/"/g, '""')}"`, `Year ${s.yearLevel}`, s.totalScore, s.solvedCount, s.streak].join(',')
+      [
+        `"${(s.realName || '').replace(/"/g, '""')}"`,
+        `"${s.name.replace(/"/g, '""')}"`,
+        `Year ${s.yearLevel}`,
+        s.totalScore,
+        s.solvedCount,
+        s.streak,
+      ].join(',')
     );
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -225,7 +233,17 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
     return <div className="container" style={{ textAlign: 'center', padding: 60 }}>Loading Teacher Studio...</div>;
   }
 
-  const visibleStudents = data.students.filter((s) => yearFilter === 'ALL' || s.yearLevel === yearFilter);
+  const searchQ = studentSearch.trim().toLowerCase();
+  const visibleStudents = data.students.filter((s) => {
+    if (yearFilter !== 'ALL' && s.yearLevel !== yearFilter) return false;
+    if (searchQ) {
+      return (
+        s.name.toLowerCase().includes(searchQ) ||
+        (s.realName || '').toLowerCase().includes(searchQ)
+      );
+    }
+    return true;
+  });
 
   return (
     <div className="container">
@@ -744,7 +762,7 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="paper-card" style={{ padding: 20 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                 {(['ALL', 7, 8, 9] as const).map((yr) => (
                   <button
                     key={String(yr)}
@@ -752,20 +770,38 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                     className={`btn btn-sm ${yearFilter === yr ? 'btn-ink' : 'btn-outline'}`}
                     onClick={() => setYearFilter(yr)}
                   >
-                    {yr === 'ALL' ? 'All Years' : `Year ${yr}`}
+                    {yr === 'ALL'
+                      ? `All Years (${data.students.length})`
+                      : `Year ${yr} (${data.students.filter((s) => s.yearLevel === yr).length})`}
                   </button>
                 ))}
               </div>
-              <button type="button" className="btn btn-outline btn-sm" onClick={exportCsv}>
-                <Download size={14} /> Export CSV
-              </button>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  className="input"
+                  style={{ width: 220, padding: '6px 10px', fontSize: 13 }}
+                  placeholder="Search Your Name (HP7RF) or Nickname..."
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                />
+                <button type="button" className="btn btn-outline btn-sm" onClick={exportCsv}>
+                  <Download size={14} /> Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>
+              <Lock size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+              <strong>Teacher-only view:</strong> Students only see nicknames on leaderboards; <strong>Your Name (Initials + Class)</strong> is strictly private here. Deleting a student removes their entire saved profile and all submissions.
             </div>
 
             <div style={{ overflowX: 'auto' }}>
               <table className="ed-table">
                 <thead>
                   <tr>
-                    <th>Student</th>
+                    <th>Your Name (Private)</th>
+                    <th>Nickname (Public)</th>
                     <th>Year</th>
                     <th>Total Score</th>
                     <th>Solved</th>
@@ -774,75 +810,94 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleStudents.map((s) => (
-                    <tr key={s.id}>
-                      <td>
-                        {renamingId === s.id ? (
-                          <input
-                            className="input"
-                            style={{ width: 150, padding: '5px 8px' }}
-                            value={renameText}
-                            onChange={(e) => setRenameText(e.target.value)}
-                          />
-                        ) : (
-                          <strong>{s.name}</strong>
-                        )}
-                      </td>
-                      <td>
-                        <span className="tag">Year {s.yearLevel}</span>
-                      </td>
-                      <td className="font-mono" style={{ fontWeight: 700 }}>{s.totalScore.toLocaleString()}</td>
-                      <td className="font-mono">{s.solvedCount}</td>
-                      <td className="font-mono">{s.streak}d</td>
-                      <td>
-                        {renamingId === s.id ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              className="btn btn-emerald btn-sm"
-                              onClick={async () => {
-                                await api.updateStudent(pin, s.id, { name: renameText });
-                                setRenamingId(null);
-                                notify('Student renamed.');
-                                await loadOverview();
-                              }}
-                            >
-                              Save
-                            </button>
-                            <button type="button" className="btn btn-outline btn-sm" onClick={() => setRenamingId(null)}>
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              onClick={() => {
-                                setRenamingId(s.id);
-                                setRenameText(s.name);
-                              }}
-                            >
-                              Rename
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              style={{ color: 'var(--tint-crimson-fg)' }}
-                              onClick={async () => {
-                                if (!window.confirm(`Remove ${s.name}?`)) return;
-                                await api.deleteStudent(pin, s.id);
-                                notify(`Removed ${s.name}.`);
-                                await loadOverview();
-                              }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        )}
+                  {visibleStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: 24 }}>
+                        No students match this filter.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    visibleStudents.map((s) => (
+                      <tr key={s.id}>
+                        <td>
+                          {s.realName ? (
+                            <span className="tag tag-teal font-mono" style={{ fontSize: 12, letterSpacing: '0.06em' }}>
+                              {s.realName}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>— (Legacy)</span>
+                          )}
+                        </td>
+                        <td>
+                          {renamingId === s.id ? (
+                            <input
+                              className="input"
+                              style={{ width: 150, padding: '5px 8px' }}
+                              value={renameText}
+                              onChange={(e) => setRenameText(e.target.value)}
+                            />
+                          ) : (
+                            <strong>{s.name}</strong>
+                          )}
+                        </td>
+                        <td>
+                          <span className="tag">Year {s.yearLevel}</span>
+                        </td>
+                        <td className="font-mono" style={{ fontWeight: 700 }}>{s.totalScore.toLocaleString()}</td>
+                        <td className="font-mono">{s.solvedCount}</td>
+                        <td className="font-mono">{s.streak}d</td>
+                        <td>
+                          {renamingId === s.id ? (
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className="btn btn-emerald btn-sm"
+                                onClick={async () => {
+                                  await api.updateStudent(pin, s.id, { name: renameText });
+                                  setRenamingId(null);
+                                  notify('Nickname updated.');
+                                  await loadOverview();
+                                }}
+                              >
+                                Save
+                              </button>
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => setRenamingId(null)}>
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => {
+                                  setRenamingId(s.id);
+                                  setRenameText(s.name);
+                                }}
+                              >
+                                Rename
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ color: 'var(--tint-crimson-fg)', borderColor: 'var(--tint-crimson-border)' }}
+                                title="Delete student save & all submissions"
+                                onClick={async () => {
+                                  const label = s.realName ? `${s.realName} (${s.name})` : s.name;
+                                  if (!window.confirm(`Permanently delete all saved progress, scores, and submissions for ${label}?`)) return;
+                                  await api.deleteStudent(pin, s.id);
+                                  notify(`Deleted saved account for ${label}.`);
+                                  await loadOverview();
+                                }}
+                              >
+                                <Trash2 size={14} /> Delete Save
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -870,6 +925,11 @@ export const TeacherStudio: React.FC<Props> = ({ todayDate, onSettingsChanged })
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                       <div>
+                        {sub.studentRealName && (
+                          <span className="tag tag-teal font-mono" style={{ marginRight: 6 }}>
+                            {sub.studentRealName}
+                          </span>
+                        )}
                         <strong>{sub.studentName}</strong> (Year {sub.yearLevel}) —{' '}
                         <strong>{data.puzzleMeta[sub.puzzleType]?.title}</strong> ({sub.date})
                       </div>

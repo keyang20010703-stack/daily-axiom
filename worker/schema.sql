@@ -43,6 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_used_hashes_type_year ON used_puzzle_hashes (puzz
 CREATE TABLE IF NOT EXISTS students (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  real_name TEXT NOT NULL DEFAULT '',
   year_level INTEGER NOT NULL,
   class_name TEXT NOT NULL DEFAULT '',
   total_score INTEGER NOT NULL DEFAULT 0,
@@ -51,6 +52,8 @@ CREATE TABLE IF NOT EXISTS students (
   last_played_date TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_students_real_year ON students (real_name, year_level);
 
 CREATE TABLE IF NOT EXISTS submissions (
   id TEXT PRIMARY KEY,

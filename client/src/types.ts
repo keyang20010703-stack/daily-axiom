@@ -36,6 +36,7 @@ export interface BootstrapData {
 export interface Student {
   id: string;
   name: string;
+  realName?: string; // Teacher-only private identifier (never returned on student/public endpoints)
   yearLevel: YearLevel;
   className: string;
   totalScore: number;
@@ -51,6 +52,7 @@ export interface SubmissionRecord {
   puzzleType: PuzzleType;
   studentId: string;
   studentName: string;
+  studentRealName?: string; // Teacher-only
   className: string;
   score: number;
   timeSec: number;

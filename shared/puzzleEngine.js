@@ -1265,16 +1265,16 @@ const ALL_ROOMS = [
   { id: 'observatory', name: 'Observatory', bg: '#E5EEF7', floor: 'starlight', landmark: 'Telescope', icon: 'telescope' },
   { id: 'study', name: 'Study', bg: '#F6E8E8', floor: 'parquet', landmark: 'Fireplace', icon: 'fireplace' },
   { id: 'gallery', name: 'Gallery', bg: '#EFEAF6', floor: 'marble', landmark: 'Globe', icon: 'globe' },
-  { id: 'clockroom', name: 'Clockroom', bg: '#F7F0DB', floor: 'brass', landmark: 'Grand Clock', icon: 'clock' },
+  { id: 'clockroom', name: 'Clockroom', bg: '#F7F0DB', floor: 'brass', landmark: 'Clock', icon: 'clock' },
 ];
 
 const EXTRA_DECOR = [
-  { icon: 'cat', name: 'Sleeping Cat', blocking: true },
-  { icon: 'plant', name: 'Potted Fern', blocking: true },
-  { icon: 'armchair', name: 'Velvet Armchair', blocking: true },
-  { icon: 'table', name: 'Tea Table', blocking: true },
-  { icon: 'lamp', name: 'Brass Lamp', blocking: true },
-  { icon: 'rug', name: 'Persian Rug', blocking: false },
+  { icon: 'cat', name: 'Cat', blocking: true },
+  { icon: 'plant', name: 'Fern', blocking: true },
+  { icon: 'armchair', name: 'Armchair', blocking: true },
+  { icon: 'table', name: 'Table', blocking: true },
+  { icon: 'lamp', name: 'Lamp', blocking: true },
+  { icon: 'rug', name: 'Rug', blocking: false },
 ];
 
 export function generateMurdoku(dateStr, yearLevel, seedOffset = 0, customOverride = null) {

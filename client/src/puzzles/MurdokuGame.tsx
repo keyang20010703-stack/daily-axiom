@@ -236,7 +236,15 @@ export const MurdokuGame: React.FC<Props> = ({
 
   const shareText = `THE DAILY AXIOM • Murdoku Math Mystery (${date})\nCase: "${puzzle.caseTitle}" (Year ${student.yearLevel})\nSolved in ⏱ ${formatTime(elapsedSec)} • Score: ${finished?.score ?? 0} 🔍🗝️`;
 
-  const cellPx = n === 4 ? 96 : n === 5 ? 82 : 72;
+  const cellPx = n === 4 ? 104 : n === 5 ? 90 : 80;
+
+  const shortTileLabel = (obj: { name: string; icon: string; isArtifact: boolean }) => {
+    if (obj.isArtifact) {
+      const words = obj.name.trim().split(/\s+/);
+      return words[words.length - 1] || 'Artifact';
+    }
+    return obj.name;
+  };
 
   const tagStyle = (tag: string): React.CSSProperties => {
     if (tag === 'MATH') return { background: '#efe8fa', color: '#5b3a8c', borderColor: '#d4c1f0' };
@@ -490,12 +498,12 @@ export const MurdokuGame: React.FC<Props> = ({
                                   left: 3,
                                   padding: '1px 4px',
                                   borderRadius: 4,
-                                  background: rid === 0 ? 'rgba(184, 50, 59, 0.14)' : 'rgba(255,255,255,0.68)',
-                                  fontSize: 8.5,
+                                  background: rid === 0 ? 'rgba(184, 50, 59, 0.14)' : 'rgba(255,255,255,0.72)',
+                                  fontSize: n === 6 ? 7.5 : 8.5,
                                   fontWeight: 800,
                                   textTransform: 'uppercase',
                                   color: rid === 0 ? '#9e262e' : '#3e352c',
-                                  letterSpacing: '0.03em',
+                                  letterSpacing: '0.02em',
                                   pointerEvents: 'none',
                                   zIndex: 2,
                                 }}
@@ -519,27 +527,24 @@ export const MurdokuGame: React.FC<Props> = ({
                                   flexDirection: 'column',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  marginTop: isRoomTitleCell ? 9 : 0,
+                                  marginTop: isRoomTitleCell ? 10 : 0,
                                   pointerEvents: 'none',
                                 }}
                               >
-                                <ManorObjectArt icon={obj.icon} size={cellPx * 0.54} />
+                                <ManorObjectArt icon={obj.icon} size={cellPx * 0.52} />
                                 <span
                                   style={{
-                                    fontSize: 8.5,
+                                    fontSize: 9,
                                     fontWeight: 800,
                                     color: obj.isArtifact ? '#9e262e' : '#4a3f35',
-                                    background: 'rgba(255,255,255,0.78)',
-                                    padding: '0px 4px',
+                                    background: 'rgba(255,255,255,0.85)',
+                                    padding: '0px 5px',
                                     borderRadius: 4,
                                     marginTop: -2,
-                                    maxWidth: cellPx - 8,
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
                                     whiteSpace: 'nowrap',
                                   }}
                                 >
-                                  {obj.name}
+                                  {shortTileLabel(obj)}
                                 </span>
                               </div>
                             )}
